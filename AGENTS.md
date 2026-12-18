@@ -7,8 +7,11 @@ Alma Esencial (antes la web de una clienta llamada «Ela Esencia») es una aplic
 ## Key Directories
 
 - `src/routes/`: rutas basadas en archivos para la tienda, políticas, panel admin y la ruta de servidor `/api/upload`.
-- `src/components/Storefront.tsx`: tienda pública — sección de servicios agendables, catálogo de productos con carrito, checkout y formulario de citas.
-- `src/components/AdminPanel.tsx`: panel administrativo — resumen, catálogo, citas, pedidos, facturas/abonos, clientes, editor de contenido.
+- `src/components/Storefront.tsx`: tienda pública (estado y acciones); sus piezas están en `src/components/tienda/` (portada, tarjetas, ficha, galería, bolsa, reserva, historial, pie).
+- `src/components/AdminPanel.tsx`: panel administrativo (datos, acciones y navegación); cada pantalla está en `src/components/panel/` y las cuentas en `panel/comun.ts`.
+- `src/components/ui.tsx`: piezas comunes (marca, fotos, capas, avisos, confirmaciones, cantidad, íconos propios). `src/components/atras.ts`: el botón de atrás cierra primero la ventana abierta.
+- `src/styles/`: `base.css` (colores, letras, botones, campos), `tienda.css` y `panel.css`; cada ruta enlaza solo la suya.
+- `demo/`: prueba local con datos ficticios (ver «Rediseño» al final). No se publica.
 - `src/lib/store.ts`: server functions, contenido semilla y operaciones de base de datos.
 - `src/lib/auth.ts`: verificación de `ADMIN_PASSWORD` y helpers de la cookie de sesión firmada.
 - `src/lib/github.ts`: sube imágenes a GitHub vía la API de Contents.
@@ -138,3 +141,17 @@ Era la web de una clienta («Ela Esencia»). El dueño (GADR Net) la vende ahora
 - **Dirección:** el Worker se llama `almaesencial` → https://almaesencial.gadrnet.workers.dev (el dueño le cambió el nombre en Cloudflare; la dirección vieja `elaesencia.gadrnet.workers.dev` ya no abre). `BRAND.site` y `name` en `wrangler.jsonc` ya tienen el nombre nuevo (Cloudflare publica igual con el nombre del Worker conectado).
 - **Falta:** el dominio propio (al tenerlo, cambiar `BRAND.site`), el bucket R2 (`ela-esencia-fotos`; no se ve en la web: las fotos salen por `/fotos/<nombre>`) y el nombre del repo (`Ela-esencia`). Si se quiere, un repo nuevo con el historial limpio (como RD Tour).
 - Base de datos: Neon «Ela esencia» `proud-haze-45972229`. Antes del cambio se guardó la rama `respaldo-antes-de-alma-esencial`.
+
+## Rediseño de la tienda y del panel (diciembre 2026, rama local `rediseno/alma-esencial`)
+
+Solo cambió la interfaz: `src/lib/`, `db/`, `wrangler.jsonc` y `package.json` están igual que en `main`. **Sin publicar** hasta que el dueño lo autorice.
+
+- **Idea:** un arco es un servicio y una repisa es un producto. Se repite en la portada, las tarjetas, los íconos, los días de la agenda, el botón «Crear» y los candados.
+- **Colores** (variables de `base.css`): marfil `#f6efe2` (fondo), nata `#fffcf6` (hojas y campos), arena `#ece1cf` (rellenos), rubor `#f1ddcd` (servicios, selección), cacao `#2b241c` (texto, barra del panel), caoba `#85532f` (botón principal, enlaces), dorado `#c9a26a` (filos y contadores, nunca texto sobre claro), y estados: bien `#35623f`, espera `#7d500b`, en curso `#3a596c`, peligro `#a1331f`, oferta `#93394a`, WhatsApp `#1b7a47`. Los textos pasan el contraste AA.
+- **Letras** (en `public/fonts`, licencia OFL): Cormorant Garamond en títulos y cifras grandes, Jost en todo lo demás, Mrs Saint Delafield solo en la marca. Ya no se usa DM Mono ni etiquetas en mayúsculas.
+- **Fotos:** las del catálogo tienen copias en `public/catalogo/w480` y `w900` (webp) y `Foto` escoge la del tamaño justo. Si una foto no carga sale `public/sin-foto.svg`.
+- **Tienda:** en el teléfono hay una barra abajo (Servicios, Productos, WhatsApp, Mis citas, Bolsa), buscador de todo, filtros y orden, y la ficha con fotos que se amplían.
+- **Panel:** buscador de todo (Ctrl K o `/`), botón «Crear», agenda por días, listas en filas con orden y páginas (en el teléfono se vuelven fichas), gráfico de lo cobrado, interruptor para mostrar u ocultar un artículo, confirmaciones propias y lo delicado en rojo dentro del menú de tres puntos. Las filas se acomodan al ancho de su hoja (container queries), no al de la pantalla.
+- **Los textos de la web** guardan solo lo que cambió y avisan si sales sin guardar.
+
+**Prueba local** (base de datos, fotos y WhatsApp simulados; no toca nada real): doble clic en `demo/abrir-prueba.cmd` o `node demo/iniciar.mjs`. Tienda en http://ela.localhost:5101 y panel en http://ela.localhost:5101/admin. La clave ficticia del panel sale en esa misma ventana (se crea sola en `demo/wrangler.jsonc`, que no va al repositorio). `--reiniciar` deja los datos como al principio. Con la prueba encendida: `node demo/pruebas/tienda.mjs 390 844`, `node demo/pruebas/panel.mjs 390 844` (hacen todo el recorrido y guardan datos de prueba) y `node demo/pruebas/medidas.mjs` (desbordes, botones chicos, fotos y accesibilidad en 8 anchos).

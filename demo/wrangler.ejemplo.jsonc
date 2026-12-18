@@ -1,0 +1,21 @@
+{
+  // Plantilla de la configuración de la prueba local. Al encender la prueba
+  // (node demo/iniciar.mjs) se copia a demo/wrangler.jsonc con claves ficticias
+  // nuevas. Ese archivo se queda en esta computadora: no va al repositorio.
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "alma-esencial-demo",
+  "main": "../src/server.ts",
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "PLAN": "demo",
+    // Dirección inventada: neon-local.ts manda todo a la base de datos de esta computadora.
+    "DATABASE_URL": "postgresql://prueba:CLAVE_DE_LA_BASE_LOCAL@base-local.invalid/prueba",
+    // Acceso ficticio del panel de prueba. No tiene relación con el acceso real.
+    "ADMIN_PASSWORD": "CLAVE_FICTICIA_DEL_PANEL",
+    "SESSION_SECRET": "SECRETO_DE_SESION_LOCAL"
+    // Sin RESEND_API_KEY: los correos no salen. Sin GITHUB_TOKEN: no se toca GitHub.
+  },
+  // Almacén de fotos simulado en esta computadora (carpeta demo/.datos).
+  "r2_buckets": [{ "binding": "FOTOS", "bucket_name": "demo-fotos" }]
+}

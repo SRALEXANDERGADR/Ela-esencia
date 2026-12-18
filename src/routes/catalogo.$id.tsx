@@ -3,6 +3,7 @@ import { Storefront } from '@/components/Storefront'
 import { getStorefront } from '@/lib/store'
 import { formatMoney } from '@/lib/money'
 import { BRAND } from '@/lib/brand'
+import tiendaCss from '../styles/tienda.css?url'
 
 // Enlace de «Enviar a una amiga»: /catalogo/<id>. Abre la tienda con la ficha
 // de ese servicio o producto ya abierta y, al pegarlo en WhatsApp o Facebook,
@@ -17,7 +18,7 @@ export const Route = createFileRoute('/catalogo/$id')({
     return { data, product }
   },
   head: ({ loaderData, params }) => {
-    const links = [{ rel: 'manifest', href: '/site.webmanifest' }]
+    const links = [{ rel: 'manifest', href: '/site.webmanifest' }, { rel: 'stylesheet', href: tiendaCss }]
     const product = loaderData?.product
     if (!product || !loaderData) return { links }
     const brand = loaderData.data.content.brandName || BRAND.name

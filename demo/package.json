@@ -1,0 +1,16 @@
+{
+  "name": "alma-esencial-demo",
+  "private": true,
+  "type": "module",
+  "description": "Entorno local de prueba con datos ficticios. No se conecta a nada real.",
+  "scripts": {
+    "start": "node iniciar.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.3.14",
+    "playwright-core": "^1.66.0"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1"
+  }
+}

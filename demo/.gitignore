@@ -1,0 +1,7 @@
+# Todo esto se crea solo en esta computadora: no va al repositorio.
+.datos/
+node_modules/
+package-lock.json
+capturas/
+resultados.txt
+wrangler.jsonc

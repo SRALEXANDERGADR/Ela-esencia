@@ -1,10 +1,11 @@
-import { HeadContent, Link, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
+import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
 import { GadrDemo } from '@/components/GadrDemo'
 import { getPlanInfo } from '@/lib/store'
-import { BRAND, BRAND_TITLE, splitBrand } from '@/lib/brand'
+import { ConfirmarProvider, Marca } from '@/components/ui'
+import { BRAND, BRAND_TITLE } from '@/lib/brand'
 
-import '../styles.css'
-import '../gadr-demo.css'
+import baseCss from '../styles/base.css?url'
+import demoCss from '../gadr-demo.css?url'
 
 export const Route = createRootRoute({
   // El servidor lee el plan (variable PLAN, ?plan= o cookie) para que la página
@@ -74,9 +75,11 @@ export const Route = createRootRoute({
       },
     ],
     links: [
-      { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
-      { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossOrigin: 'anonymous' },
-      { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Jost:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Mrs+Saint+Delafield&display=swap' },
+      // Las letras se sirven desde la web (licencia libre OFL, en public/fonts).
+      { rel: 'preload', as: 'font', type: 'font/woff2', href: '/fonts/cormorant-garamond.woff2', crossOrigin: 'anonymous' },
+      { rel: 'preload', as: 'font', type: 'font/woff2', href: '/fonts/jost.woff2', crossOrigin: 'anonymous' },
+      { rel: 'stylesheet', href: baseCss },
+      { rel: 'stylesheet', href: demoCss },
       { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico?v=3' },
       { rel: 'icon', type: 'image/png', sizes: '16x16', href: '/favicon-16x16.png?v=3' },
       { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png?v=3' },
@@ -99,19 +102,19 @@ function RootLayout() {
   // de que la página pida datos al servidor. Solo sale con PLAN = "demo".
   return <>
     <GadrDemo plan={plan} demo={demo} web={BRAND.name} />
-    <Outlet />
+    <ConfirmarProvider><Outlet /></ConfirmarProvider>
   </>
 }
 
 function ErrorScreen({ title, text, retry = false }: { title: string; text: string; retry?: boolean }) {
   return (
-    <main className="error-screen">
-      <span className="brand-mark"><span className="brand-mark-main">{splitBrand(BRAND.name).main}</span><span className="brand-mark-sub">{splitBrand(BRAND.name).sub}</span></span>
-      <h1>{title}</h1>
-      <p>{text}</p>
+    <main className="pantalla-error">
       <div>
-        {retry && <button className="primary-button" onClick={() => window.location.reload()}>Intentar de nuevo</button>}
-        <Link className="back-link" to="/">Ir a la tienda</Link>
+        <Marca />
+        <h1>{title}</h1>
+        <p>{text}</p>
+        {retry && <button type="button" className="btn btn-1" onClick={() => window.location.reload()}>Intentar de nuevo</button>}
+        <a className={retry ? 'enlace enlace-alto' : 'btn btn-1'} href="/">Ir a la tienda</a>
       </div>
     </main>
   )
