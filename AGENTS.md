@@ -27,7 +27,7 @@ Valen para Claude, Codex y cualquier agente.
 
 - **Sin permiso expreso del dueño, no:** subir a GitHub, unir con `main`, publicar en Cloudflare, tocar credenciales o secretos, borrar datos, ramas o respaldos, ni gastar dinero. Un permiso vale solo para lo que se pidió. **Que el diseño le guste no es permiso para publicar.**
 - **Cada push a `main` publica solo** en https://almaesencial.gadrnet.workers.dev. Trabaja en una rama, nunca directo en `main`.
-- La rama local `rediseno/alma-esencial` y los cambios sin guardar de su carpeta son el rediseño aprobado: no la borres ni uses `git reset --hard` ni `git clean`.
+- La rama local `rediseno/alma-esencial` tiene el rediseño y no está en GitHub: no la borres ni uses `git reset --hard` ni `git clean`.
 - Antes de publicar algo que cambie la base de datos, respaldo de Neon.
 
 ## Conventions
@@ -44,8 +44,9 @@ Valen para Claude, Codex y cualquier agente.
 ## Estado actual (comprobado el 24 de diciembre de 2026)
 
 - **Publicado:** `main` en `4ee238c`, con el diseño anterior al rediseño. La tienda responde. No hay que bajarla.
-- **Rediseño:** aprobado por el dueño, solo en su computadora: rama local `rediseno/alma-esencial` más cambios sin guardar en esa carpeta. No está en GitHub ni publicado.
-- **En pausa** (20 y 21 de diciembre): publicar el rediseño y pasar esta tienda al motor, hasta que el dueño avise. No volver a proponerlo antes.
+- **Rediseño:** guardado con commits locales en la rama `rediseno/alma-esencial`, con estas notas ya unidas. No está en GitHub ni publicado.
+- **Retomado** por el dueño el 24 de diciembre. Publicar el rediseño y pasar esta tienda al motor siguen necesitando su permiso expreso.
+- **Falta el visto bueno del dueño** a las opciones por producto.
 - **Sin comprobar todavía:** un teléfono real (todo se probó con emulación), las notificaciones y los correos reales.
 - **Propuesta que cambia la lógica:** hoy dos clientas pueden pedir la misma hora para una cita.
 
