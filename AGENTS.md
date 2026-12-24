@@ -27,7 +27,7 @@ Valen para Claude, Codex y cualquier agente.
 
 - **Sin permiso expreso del dueño, no:** subir a GitHub, unir con `main`, publicar en Cloudflare, tocar credenciales o secretos, borrar datos, ramas o respaldos, ni gastar dinero. Un permiso vale solo para lo que se pidió. **Que el diseño le guste no es permiso para publicar.**
 - **Cada push a `main` publica solo** en https://almaesencial.gadrnet.workers.dev. Trabaja en una rama, nunca directo en `main`.
-- La rama local `rediseno/alma-esencial` tiene el rediseño y no está en GitHub: no la borres ni uses `git reset --hard` ni `git clean`.
+- La rama `rediseno/alma-esencial` tiene el rediseño, con copia en GitHub: no la borres ni uses `git reset --hard` ni `git clean`.
 - Antes de publicar algo que cambie la base de datos, respaldo de Neon.
 
 ## Conventions
@@ -44,7 +44,8 @@ Valen para Claude, Codex y cualquier agente.
 ## Estado actual (comprobado el 24 de diciembre de 2026)
 
 - **Publicado:** `main` en `4ee238c`, con el diseño anterior al rediseño. La tienda responde. No hay que bajarla.
-- **Rediseño:** guardado con commits locales en la rama `rediseno/alma-esencial`, con estas notas ya unidas. No está en GitHub ni publicado.
+- **Rediseño:** en la rama `rediseno/alma-esencial`, subida a GitHub solo como respaldo. No está unida con `main` ni publicada.
+- **Cloudflare:** desde el 24 de diciembre no compila ramas que no sean `main` (se apagó «Builds para ramas de vista previa»). `main` sigue publicando sola.
 - **Retomado** por el dueño el 24 de diciembre. Publicar el rediseño y pasar esta tienda al motor siguen necesitando su permiso expreso.
 - **Falta el visto bueno del dueño** a las opciones por producto.
 - **Sin comprobar todavía:** un teléfono real (todo se probó con emulación), las notificaciones y los correos reales.
@@ -76,6 +77,7 @@ Lee el archivo del tema **antes** de cambiar algo suyo.
 | Existencias, lotes, opciones de un producto, compras, gastos, Finanzas | [docs/notas/inventario-y-finanzas.md](docs/notas/inventario-y-finanzas.md) |
 | Qué lleva cada plan, la barra de la demo, «Mis citas y pedidos», compartir, retoque | [docs/notas/planes.md](docs/notas/planes.md) |
 | Marca, artículos de ejemplo, tienda y panel por fuera, prueba local | [docs/notas/marca-y-diseno.md](docs/notas/marca-y-diseno.md) |
+| Qué textos, fotos y productos pasarían a producción | [docs/notas/para-publicar.md](docs/notas/para-publicar.md) |
 | Saber qué se hizo, cuándo y cómo se vuelve atrás | [docs/historial/2026-12.md](docs/historial/2026-12.md) |
 
 ## Dónde quedó cada sección
