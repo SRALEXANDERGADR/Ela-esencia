@@ -7,7 +7,8 @@ import { planMinimo, puede, type Funcion, type Plan } from '@/lib/plan'
 import { cancelInvoice, checkSession, deleteAppointment, deleteCustomer, deleteExpense, deleteInvoice, deleteOrder, deleteProduct, deletePurchase, getAdminData, login, logout, purgeAppointment, purgeCustomer, purgeInvoice, purgeOrder, purgeProduct, restoreAppointment, restoreCustomer, restoreInvoice, restoreOrder, restoreProduct, saveContent, saveProduct, updateAppointmentStatus, updateOrderStatus } from '@/lib/store'
 import { capasAbiertas, trasCerrarCapas } from './atras'
 import { AvisoProvider, Capa, CapaCabeza, IconoProducto, IconoServicio, Marca, useAviso, useConfirmar } from './ui'
-import { FUND_LABEL, LOW_STOCK, PanelContexto, TAB_IDS, blankCustomer, blankProduct, daysText, dinero, errorText, invoiceWarning, perkUntil, ponerNegocio, resumen, sessionExpired, todayIso, type AdminData, type Appointment, type AppointmentDraft, type Customer, type CustomerDraft, type Doc, type ExpenseDraft, type Invoice, type Order, type Panel, type Product, type ProductDraft, type Purchase, type PurchaseDraft, type SaleDraft, type Tab, type TrashKind } from './panel/comun'
+import { abreEse, horasPara, leerHorario } from './tienda/util'
+import { FUND_LABEL, PanelContexto, TAB_IDS, blankCustomer, blankProduct, claveProducto, daysText, dinero, errorText, invoiceWarning, masDiasIso, nombrePago, perkUntil, quedaPoco, ponerNegocio, resumen, sessionExpired, todayIso, type AdminData, type Appointment, type AppointmentDraft, type Customer, type CustomerDraft, type Doc, type ExpenseDraft, type Invoice, type Order, type Panel, type Product, type ProductDraft, type Purchase, type PurchaseDraft, type SaleDraft, type Tab, type TrashKind } from './panel/comun'
 import { AppYAvisos, ensurePushActive, pushActiveHere, setAdminManifest } from './panel/AppAvisos'
 import { Citas } from './panel/Citas'
 import { Clientes } from './panel/Clientes'
@@ -38,11 +39,16 @@ const CANDADOS: Partial<Record<Tab, string>> = {
 }
 /** Para una cita nueva: la primera media hora libre de hoy, entre las 10 de la
  * mañana y las 6 de la tarde. Si ya no queda ninguna, las 10 de la mañana. */
-const horaLibre = (citas: Appointment[]) => {
-  const hoy = todayIso(); const ahora = new Date(); const desde = Math.max(600, Math.ceil((ahora.getHours() * 60 + ahora.getMinutes()) / 30) * 30)
-  const ocupadas = new Set(citas.filter((item) => item.date === hoy && item.status !== 'Cancelada').map((item) => item.time))
-  for (let m = desde; m <= 1080; m += 30) { const hora = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; if (!ocupadas.has(hora)) return hora }
-  return '10:00'
+/** La primera hora libre de ese día. Sin día escogido, la del próximo día que se abre. */
+const primerHueco = (citas: Appointment[], horario: ReturnType<typeof leerHorario>, dia?: string): { date: string; time: string } => {
+  for (let n = 0; n < (dia ? 1 : 14); n += 1) {
+    const date = dia ?? masDiasIso(todayIso(), n)
+    if (!dia && !abreEse(date, horario.dias)) continue
+    const ocupadas = new Set(citas.filter((item) => item.date === date && item.status !== 'Cancelada').map((item) => item.time))
+    const time = horasPara(horario, 0, date).find((hora) => !ocupadas.has(hora))
+    if (time) return { date, time }
+  }
+  return { date: dia ?? todayIso(), time: '10:00' }
 }
 const pestanaDeLaDireccion = (): Tab => { const tab = new URLSearchParams(window.location.search).get('tab') as Tab | null; return tab && TAB_IDS.includes(tab) ? tab : 'resumen' }
 
@@ -242,7 +248,7 @@ function PanelConSesion() {
         const due = invoice && invoice.status !== 'Cancelada' ? invoice.total - invoice.paid : 0
         if (due > 0 && !await confirmar({ titulo: `¿Te pagaron ${dinero(due)}?`, texto: `Se registrará un abono de ${dinero(due)} en efectivo para saldar la factura ${invoice!.folio}.`, si: 'Sí, marcar pagado' })) return
       }
-      await conFactura((force) => action({ data: { id: item.id, status, paymentStatus, ...(force ? { force } : {}) } }), status !== item.status ? `Ahora está: ${status.toLowerCase()}` : `Pago: ${paymentStatus.toLowerCase()}`)
+      await conFactura((force) => action({ data: { id: item.id, status, paymentStatus, ...(force ? { force } : {}) } }), status !== item.status ? `Ahora está: ${status.toLowerCase()}` : `Pago: ${nombrePago(paymentStatus).toLowerCase()}`)
     },
     borrarRegistro: async (kind, item) => {
       const que = kind === 'order' ? `el pedido de ${item.customerName}` : `la cita de ${item.customerName}`
@@ -283,12 +289,13 @@ function PanelConSesion() {
     verPedido: (order) => setViendo({ tipo: 'pedido', id: order.id }), verCita: (item) => setViendo({ tipo: 'cita', id: item.id }),
     verFactura: (invoice) => setViendo({ tipo: 'factura', id: invoice.id }), verCliente: (customer) => setViendo({ tipo: 'cliente', id: customer.id }), verCompras: (product) => setViendo({ tipo: 'compras', id: product.id }),
     abonar: setAbono,
-    editarArticulo: ({ id, kind, name, category, description, price, originalPrice, stock, durationMinutes, image, images, featured, active, guaranteeDays }) => setArticulo({ id, kind, name, category, description, price, originalPrice, stock, durationMinutes, image, images: images ?? [], featured, active, guaranteeDays }),
+    // Se abre el producto completo, aunque se haya tocado una de sus opciones.
+    editarArticulo: (tocado) => { const { id, options, kind, name, category, description, price, originalPrice, stock, durationMinutes, image, images, featured, active, guaranteeDays } = data.products.find((product) => product.id === tocado.id) ?? tocado; setArticulo({ id, options: options ?? [], kind, name, category, description, price, originalPrice, stock, durationMinutes, image, images: images ?? [], featured, active, guaranteeDays }) },
     nuevoArticulo: (kind) => setArticulo(blankProduct(kind)),
-    reponer: (product) => { setViendo(null); setCompra({ productId: product ? String(product.id) : '', quantity: '', unitCost: product?.cost ? String(product.cost / 100) : '', fund: 'capital', notes: '' }) },
-    vender: (product) => setVenta({ customerName: '', phone: '', notes: '', paid: true, lines: [{ productId: product ? String(product.id) : '', quantity: '1', price: product ? String(product.price / 100) : '' }] }),
+    reponer: (product) => { setViendo(null); setCompra({ clave: product ? claveProducto(product) : '', quantity: '', unitCost: product?.cost && !product.options?.length ? String(product.cost / 100) : '', fund: 'capital', notes: '' }) },
+    vender: (product) => setVenta({ customerName: '', phone: '', notes: '', paid: true, lines: [{ clave: product ? claveProducto(product) : '', quantity: '1', price: product ? String(product.price / 100) : '' }] }),
     nuevoGasto: () => setGasto({ type: 'negocio', description: '', amount: '' }),
-    nuevaCita: (datos) => { setViendo(null); setCita({ name: '', phone: '', email: '', serviceId: (r.services.find((service) => service.active) ?? r.services[0])?.id ?? 0, date: todayIso(), time: horaLibre(data.appointments), notes: '', ...datos }) },
+    nuevaCita: (datos) => { setViendo(null); setCita({ name: '', phone: '', email: '', serviceId: (r.services.find((service) => service.active) ?? r.services[0])?.id ?? 0, ...primerHueco(data.appointments, leerHorario(data.content.schedule ?? ''), datos?.date), notes: '', ...datos }) },
     editarCliente: (customer) => setCliente(customer ? { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone, address: customer.address, notes: customer.notes } : { ...blankCustomer }),
   }
 
@@ -323,10 +330,10 @@ function PanelConSesion() {
     { id: 'citas', texto: 'Citas', detalle: 'Agenda de servicios', grupo: 'Día a día', icono: <CalendarDays size={21} aria-hidden="true" />, cuenta: r.toConfirm.length, fn: 'citas' },
     { id: 'pedidos', texto: 'Pedidos', detalle: 'Compras de productos', grupo: 'Día a día', icono: <ShoppingBag size={21} aria-hidden="true" />, cuenta: r.openOrders.length, fn: 'pedidos' },
     { id: 'facturas', texto: 'Cobros', detalle: 'Facturas, abonos y saldos', grupo: 'Día a día', icono: <Wallet size={21} aria-hidden="true" />, fn: 'cobros' },
-    { id: 'catalogo', texto: 'Catálogo', detalle: 'Servicios, productos y existencias', grupo: 'Tu tienda', icono: <IconoProducto size={22} />, cuenta: can('existencia') ? r.goods.filter((product) => product.active && product.stock <= LOW_STOCK).length : 0 },
+    { id: 'catalogo', texto: 'Catálogo', detalle: 'Servicios, productos y existencias', grupo: 'Tu tienda', icono: <IconoProducto size={22} />, cuenta: can('existencia') ? r.goods.filter((product) => product.active && quedaPoco(product)).length : 0 },
     { id: 'finanzas', texto: 'Finanzas', detalle: 'Ganancia, compras, gastos y lo que puedes retirar', grupo: 'Tu tienda', icono: <PiggyBank size={21} aria-hidden="true" />, fn: 'finanzas' },
     { id: 'clientes', texto: 'Clientas', detalle: 'Sus datos y su historial', grupo: 'Tu tienda', icono: <Users size={21} aria-hidden="true" />, fn: 'clientes' },
-    { id: 'contenido', texto: 'Textos de la web', corto: 'Textos', detalle: 'Lo que se lee en la tienda', grupo: 'Tu tienda', icono: <FileText size={21} aria-hidden="true" /> },
+    { id: 'contenido', texto: 'Textos', detalle: 'Lo que se lee en la tienda', grupo: 'Tu tienda', icono: <FileText size={21} aria-hidden="true" /> },
     { id: 'app', texto: 'App y avisos', detalle: 'Instalar la app y recibir notificaciones', grupo: 'Ajustes', icono: <BellRing size={21} aria-hidden="true" />, fn: 'app' },
     { id: 'papelera', texto: 'Papelera', detalle: 'Lo borrado en los últimos 30 días', grupo: 'Ajustes', icono: <Trash2 size={21} aria-hidden="true" />, cuenta: r.trashCount, fn: 'papelera' },
   ] as Seccion[]).filter((seccion) => !seccion.fn || can(seccion.fn) || demo)
@@ -412,7 +419,7 @@ function PanelConSesion() {
     <DetalleCliente customer={vivo<Customer>('cliente', data.customers)} alCerrar={cerrarDetalle} />
     <DetalleCompras product={vivo<Product>('compras', data.products)} alCerrar={cerrarDetalle} />
 
-    <FormArticulo inicial={articulo} alCerrar={() => setArticulo(null)} alCrearProducto={(id) => setCompra({ productId: String(id), quantity: '', unitCost: '', fund: 'capital', notes: '' })} />
+    <FormArticulo inicial={articulo} alCerrar={() => setArticulo(null)} alCrearProducto={(id) => setCompra({ clave: String(id), quantity: '', unitCost: '', fund: 'capital', notes: '' })} />
     <FormCliente inicial={cliente} alCerrar={() => setCliente(null)} />
     <FormCita inicial={cita} alCerrar={() => setCita(null)} />
     <FormAbono inicial={abono} alCerrar={() => setAbono(null)} />

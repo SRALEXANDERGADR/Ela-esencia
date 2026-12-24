@@ -64,22 +64,24 @@ export function Menu({ acciones, nombre, children, className = 'btn-icono' }: { 
 
 // ─── Estados ───────────────────────────────────────────────────────────
 /** Estado que se cambia ahí mismo. Muestra el nuevo valor mientras se guarda. */
-export function SelectEstado({ valor, opciones, nombre, alCambiar }: { valor: string; opciones: string[]; nombre: string; alCambiar: (nuevo: string) => Promise<void> }) {
+export function SelectEstado({ valor, opciones, nombre, alCambiar, texto = (opcion) => opcion }: { valor: string; opciones: string[]; nombre: string; alCambiar: (nuevo: string) => Promise<void>; texto?: (opcion: string) => string }) {
   const [guardando, setGuardando] = useState<string | null>(null)
   const visto = guardando ?? valor
   return <span className="sel-estado" data-tono={tonoDe(visto)} data-ocupado={!!guardando}>
     {guardando && <Girando />}
-    <select aria-label={nombre} value={visto} disabled={!!guardando} onChange={async (event) => { const nuevo = event.target.value; setGuardando(nuevo); try { await alCambiar(nuevo) } finally { setGuardando(null) } }}>{opciones.map((opcion) => <option key={opcion}>{opcion}</option>)}</select>
+    <select aria-label={nombre} value={visto} disabled={!!guardando} onChange={async (event) => { const nuevo = event.target.value; setGuardando(nuevo); try { await alCambiar(nuevo) } finally { setGuardando(null) } }}>{opciones.map((opcion) => <option key={opcion} value={opcion}>{texto(opcion)}</option>)}</select>
   </span>
 }
 export const Estado = ({ valor, texto }: { valor: string; texto?: string }) => <span className="estado" data-tono={tonoDe(valor)}>{texto ?? valor}</span>
 export const EstadoFactura = ({ invoice }: { invoice: Invoice }) => <Estado valor={invoice.status} texto={nombreFactura(invoice.status)} />
 
-/** La factura en pocas palabras, para las listas de pedidos y citas. */
-export function NotaFactura({ invoice }: { invoice: Invoice | null }) {
+/** La factura en pocas palabras, para las listas de pedidos y citas. Si ya lo
+ * dice el estado del pago (pagado completo, o nada todavía), no se repite. */
+export function NotaFactura({ invoice, pago }: { invoice: Invoice | null; pago: string }) {
   if (!invoice) return null
   const saldo = saldoDe(invoice)
-  const texto = invoice.status === 'Cancelada' ? 'Factura anulada' : saldo === 0 ? 'Factura pagada' : invoice.paid > 0 ? `Abonó ${dinero(invoice.paid)}, debe ${dinero(saldo)}` : `Debe ${dinero(saldo)}`
+  if (invoice.status !== 'Cancelada' && (pago === 'Pagado' ? saldo === 0 : invoice.paid === 0)) return null
+  const texto = invoice.status === 'Cancelada' ? 'Factura anulada' : saldo === 0 ? 'Factura pagada' : invoice.paid > 0 ? `Abonó ${dinero(invoice.paid)}, falta ${dinero(saldo)}` : `Falta ${dinero(saldo)}`
   return <span className="nota-factura" data-debe={invoice.status !== 'Cancelada' && saldo > 0}><ReceiptText size={15} aria-hidden="true" />{texto}</span>
 }
 
@@ -129,8 +131,8 @@ export function Cifras({ lista }: { lista: Array<{ titulo: string; valor: ReactN
     : <div key={c.titulo}><span>{c.titulo}</span><strong style={largo(c.valor)}>{c.valor}</strong>{c.nota && <small>{c.nota}</small>}</div>)}</div>
 }
 
-export function Mini({ product, forma }: { product?: Pick<Product, 'image' | 'kind'> | null; forma?: 'arco' | 'repisa' }) {
-  return <span className="mini" data-forma={forma ?? (product?.kind === 'servicio' ? 'arco' : 'repisa')}><Foto src={product?.image} alt="" sizes="64px" /></span>
+export function Mini({ product, forma }: { product?: Pick<Product, 'image' | 'kind'> | null; forma?: 'foto' | 'repisa' }) {
+  return <span className="mini" data-forma={forma ?? (product?.kind === 'servicio' ? 'foto' : 'repisa')}><Foto src={product?.image} alt="" sizes="64px" /></span>
 }
 
 export const BotonWa = ({ href, nombre }: { href: string; nombre: string }) => href
@@ -238,10 +240,10 @@ export function GraficoCobros({ inicial = 'dias' }: { inicial?: Periodo }) {
     const nueva = Math.min(columnas.length - 1, Math.max(0, (activa ?? columnas.length - 1) + salto))
     setActiva(nueva); (cols.current?.children[nueva] as HTMLElement | undefined)?.focus()
   }
-  const diferencia = total - antes
+  const parte = antes > 0 ? Math.round(((total - antes) / antes) * 100) : 0
   return <figure className="hoja grafico">
     <figcaption>
-      <div><h2>Cobrado</h2><p><strong>{dinero(total)}</strong> {PERIODOS[periodo].texto}{antes > 0 && diferencia !== 0 && <>. {dinero(Math.abs(diferencia))} {diferencia > 0 ? 'más' : 'menos'} que {PERIODOS[periodo].antes}</>}.</p></div>
+      <div><h2>Cobrado</h2><p><strong>{dinero(total)}</strong> {PERIODOS[periodo].texto}{antes > 0 && <>. {parte === 0 ? 'Igual que' : <><b data-sube={parte > 0}>{Math.abs(parte)}% {parte > 0 ? 'más' : 'menos'}</b> que</>} {PERIODOS[periodo].antes} ({dinero(antes)})</>}.</p></div>
       <Segmentos nombre="Período del gráfico" valor={periodo} alCambiar={(nuevo) => { setPeriodo(nuevo); setActiva(null) }} opciones={[['dias', 'Días'], ['semanas', 'Semanas'], ['meses', 'Meses']]} />
     </figcaption>
     <ul className="g-leyenda"><li data-serie="servicios">Servicios</li><li data-serie="productos">Productos</li></ul>
@@ -266,5 +268,9 @@ export function GraficoCobros({ inicial = 'dias' }: { inicial?: Periodo }) {
 
 /** Título de la pantalla con sus botones principales. */
 export function Cabecera({ titulo, detalle, children }: { titulo: string; detalle?: ReactNode; children?: ReactNode }) {
-  return <header className="cabecera"><div><h1>{titulo}</h1>{detalle && <p>{detalle}</p>}</div>{children && <div className="botones">{children}</div>}</header>
+  return <header className="cabecera"><h1>{titulo}</h1>{detalle && <p>{detalle}</p>}{children && <div className="botones">{children}</div>}</header>
+}
+/** El botón principal de una pantalla. En el teléfono va al lado del título, con su nombre corto. */
+export function BotonTitulo({ icono, texto, corto, alTocar, apagado, segundo = false }: { icono: ReactNode; texto: string; corto: string; alTocar: () => void; apagado?: boolean; segundo?: boolean }) {
+  return <button type="button" className={`btn ${segundo ? 'btn-2' : 'btn-1'}`} disabled={apagado} onClick={alTocar} aria-label={texto}>{icono}<span className="t-largo">{texto}</span><span className="t-corto">{corto}</span></button>
 }

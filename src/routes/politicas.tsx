@@ -9,7 +9,7 @@ export const Route = createFileRoute('/politicas')({
 })
 
 function Policies() {
-  return <Legal titulo="Políticas claras, relaciones tranquilas." fecha="31 de agosto de 2026">
+  return <Legal titulo="Políticas" fecha="31 de agosto de 2026">
     <Apartado titulo="Privacidad">Usamos tus datos únicamente para gestionar tus pedidos, citas y comunicaciones relacionadas con tu compra o servicio. No vendemos ni compartimos tu información con terceros ajenos a la operación.</Apartado>
     <Apartado titulo="Citas y servicios">Al agendar una cita recibes un número de confirmación. Te contactaremos por WhatsApp para confirmar horario y disponibilidad. Si necesitas reprogramar, avísanos con al menos 24 horas de anticipación.</Apartado>
     <Apartado titulo="Pedidos y pagos">Al enviar el checkout recibes un número de pedido. Nuestro equipo confirma disponibilidad, método de pago y entrega por WhatsApp antes de procesar la compra. Aceptamos abonos parciales cuando aplique.</Apartado>

@@ -4,14 +4,16 @@ import { createContext, useContext, useEffect, useRef } from 'react'
 import { BRAND } from '@/lib/brand'
 import type { InvoiceLike, PaymentLike } from '@/lib/invoice'
 import { formatMoney } from '@/lib/money'
+import { claveDe, conOpcion, menosQueda, type Escogido, type Opcion } from '@/lib/opciones'
 import type { Funcion, Plan } from '@/lib/plan'
 import type { Aviso, Pregunta } from '../ui'
 
 // ─── Tipos (los datos llegan así de getAdminData) ───
-export type Product = { id: number; kind: string; name: string; category: string; description: string; price: number; originalPrice: number; cost: number; stock: number; durationMinutes: number; image: string; images: string[]; featured: boolean; active: boolean; guaranteeDays: number }
-export type Purchase = { id: number; productId: number; productName: string; fund: string; quantity: number; unitCost: number; totalCost: number; remainingQuantity: number; notes: string; createdAt: string | Date }
+/** Con `optionId` es una opción de un producto (ver `vendibles`). */
+export type Product = Escogido & { options?: Opcion[]; id: number; kind: string; name: string; category: string; description: string; price: number; originalPrice: number; cost: number; stock: number; durationMinutes: number; image: string; images: string[]; featured: boolean; active: boolean; guaranteeDays: number }
+export type Purchase = { id: number; productId: number; optionId: number; productName: string; fund: string; quantity: number; unitCost: number; totalCost: number; remainingQuantity: number; notes: string; createdAt: string | Date }
 export type Expense = { id: number; type: string; description: string; amount: number; createdAt: string | Date }
-export type Order = { id: number; orderNumber: string; customerId: number | null; customerName: string; email: string; phone: string; address: string; total: number; status: string; paymentStatus: string; items: Array<{ id: number; name: string; price: number; quantity: number; cost?: number; reinvCost?: number; reinvQty?: number; guaranteeDays?: number }>; createdAt: string | Date }
+export type Order = { id: number; orderNumber: string; customerId: number | null; customerName: string; email: string; phone: string; address: string; total: number; status: string; paymentStatus: string; items: Array<{ id: number; optionId?: number; name: string; price: number; quantity: number; cost?: number; reinvCost?: number; reinvQty?: number; guaranteeDays?: number }>; createdAt: string | Date }
 export type Appointment = { id: number; appointmentNumber: string; customerId: number | null; customerName: string; phone: string; email: string; serviceId: number | null; serviceName: string; price: number; date: string; time: string; notes: string; status: string; paymentStatus: string; guaranteeDays: number; createdAt: string | Date }
 export type Customer = { id: number; name: string; email: string; phone: string; address: string; notes: string; createdAt: string | Date }
 export type Invoice = InvoiceLike & { sourceId: number; customerId: number | null }
@@ -26,10 +28,11 @@ export type Tab = 'resumen' | 'citas' | 'pedidos' | 'facturas' | 'catalogo' | 'f
 export const TAB_IDS: Tab[] = ['resumen', 'citas', 'pedidos', 'facturas', 'catalogo', 'finanzas', 'clientes', 'contenido', 'app', 'papelera']
 
 export type CustomerDraft = { id?: number; name: string; email: string; phone: string; address: string; notes: string }
-export type ProductDraft = { id?: number; kind: string; name: string; category: string; description: string; price: number; originalPrice: number; stock: number; durationMinutes: number; image: string; images: string[]; featured: boolean; active: boolean; guaranteeDays: number }
+export type ProductDraft = { id?: number; options: Opcion[]; kind: string; name: string; category: string; description: string; price: number; originalPrice: number; stock: number; durationMinutes: number; image: string; images: string[]; featured: boolean; active: boolean; guaranteeDays: number }
 export type Fund = 'capital' | 'reinversion'
-export type PurchaseDraft = { productId: string; quantity: string; unitCost: string; fund: Fund; notes: string }
-export type SaleLine = { productId: string; quantity: string; price: string }
+// `clave` = qué producto u opción es (`claveDe`).
+export type PurchaseDraft = { clave: string; quantity: string; unitCost: string; fund: Fund; notes: string }
+export type SaleLine = { clave: string; quantity: string; price: string }
 export type SaleDraft = { customerName: string; phone: string; notes: string; paid: boolean; lines: SaleLine[] }
 export type ExpenseDraft = { type: 'negocio' | 'personal'; description: string; amount: string }
 export type AppointmentDraft = { name: string; phone: string; email: string; serviceId: number; date: string; time: string; notes: string }
@@ -44,7 +47,7 @@ export const PAYMENT_STATUSES = ['Pendiente', 'Pagado', 'Reembolsado']
 /** Botones rápidos de días: retoque gratis (servicios) o cambio (productos). */
 export const PERK_PRESETS: Record<string, number[]> = { servicio: [0, 7, 15, 21, 30], producto: [0, 3, 7, 15, 30] }
 export const blankCustomer: CustomerDraft = { name: '', email: '', phone: '', address: '', notes: '' }
-export const blankProduct = (kind = 'servicio'): ProductDraft => ({ kind, name: '', category: '', description: '', price: 0, originalPrice: 0, images: [], stock: 0, durationMinutes: 30, image: '', featured: false, active: true, guaranteeDays: 0 })
+export const blankProduct = (kind = 'servicio'): ProductDraft => ({ kind, options: [], name: '', category: '', description: '', price: 0, originalPrice: 0, images: [], stock: 0, durationMinutes: 30, image: '', featured: false, active: true, guaranteeDays: 0 })
 
 // ─── Colores de los estados (siempre con su palabra al lado) ───
 export type Tono = 'bien' | 'espera' | 'curso' | 'peligro' | 'quieto'
@@ -55,13 +58,17 @@ const TONOS: Record<string, Tono> = {
 }
 export const tonoDe = (estado: string): Tono => TONOS[estado] ?? 'quieto'
 /** Una factura «Cancelada» se lee «Anulada», que es como se llama el botón. */
+/** Cómo se lee el estado del pago. Lo que se guarda sigue siendo «Pendiente». */
+export const nombrePago = (estado: string) => (estado === 'Pendiente' ? 'Sin pagar' : estado)
 export const nombreFactura = (estado: string) => (estado === 'Cancelada' ? 'Anulada' : estado)
 
 // ─── Dinero, fechas y textos ───
-export const dinero = formatMoney
+/** En el panel los precios van sin «.00»: se leen más rápido. Las facturas en PDF los llevan completos. */
+export const dinero = (centavos: number) => formatMoney(centavos).replace(/\.00$/, '')
 export const toCents = (value: string | number) => Math.round(Number(value || 0) * 100)
 export const saldoDe = (invoice: { total: number; paid: number }) => Math.max(invoice.total - invoice.paid, 0)
-export const shortDate = (value: string | Date) => new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value))
+/** Día y mes; el año solo se dice cuando no es este. */
+export const shortDate = (value: string | Date) => { const d = new Date(value); return new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' as const }) }).format(d) }
 /** «hace 5 min», «hace 3 h», «ayer» o la fecha. */
 export const haceCuanto = (value: string | Date) => {
   const minutos = Math.round((Date.now() - new Date(value).getTime()) / 60000)
@@ -153,10 +160,10 @@ export const mensajeCita = (item: Appointment) => `Hola ${primerNombre(item.cust
 
 // ─── Lotes ───
 export type LotStatus = 'ahora' | 'espera' | 'vendido'
-/** El lote que «se vende ahora» es el más viejo de ese producto que todavía tiene unidades. */
+/** El lote que «se vende ahora» es el más viejo de ese producto (o de esa opción) que todavía tiene unidades. */
 export function lotStatus(lot: Purchase, all: Purchase[]): LotStatus {
   if (lot.remainingQuantity <= 0) return 'vendido'
-  const next = all.filter((other) => other.productId === lot.productId && other.remainingQuantity > 0)
+  const next = all.filter((other) => other.productId === lot.productId && other.optionId === lot.optionId && other.remainingQuantity > 0)
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() || a.id - b.id)[0]
   return next?.id === lot.id ? 'ahora' : 'espera'
 }
@@ -207,6 +214,12 @@ export function cuentas(data: AdminData) {
 }
 export type Cuentas = ReturnType<typeof cuentas>
 
+/** Lo que de verdad se compra y se vende: cada producto, o cada una de sus opciones. */
+export const claveProducto = (product: Product) => claveDe(product.id, product.optionId)
+const vendiblesDe = (goods: Product[]): Product[] => goods.flatMap((product) => (product.options?.length ? product.options.map((option) => ({ ...conOpcion(product, option), cost: option.cost ?? 0 })) : [product]))
+/** Avisa aunque sea una sola de sus opciones la que se está acabando. */
+export const quedaPoco = (product: Product) => menosQueda(product) <= LOW_STOCK
+
 /** Números del día que usan Inicio, Cobros y el menú. */
 export function resumen(data: AdminData) {
   const today = todayIso()
@@ -218,10 +231,11 @@ export function resumen(data: AdminData) {
   const goods = data.products.filter((product) => product.kind === 'producto')
   // Unidades en existencia sin una compra registrada detrás: al venderse,
   // su costo cuenta como RD$0 y la ganancia sale más alta de lo real.
-  const remaining = new Map<number, number>()
-  for (const purchase of data.purchases) remaining.set(purchase.productId, (remaining.get(purchase.productId) ?? 0) + purchase.remainingQuantity)
+  const remaining = new Map<string, number>()
+  for (const purchase of data.purchases) { const clave = claveDe(purchase.productId, purchase.optionId); remaining.set(clave, (remaining.get(clave) ?? 0) + purchase.remainingQuantity) }
+  const vendibles = vendiblesDe(goods)
   return {
-    today, openInvoices, visiblePayments, upcoming, goods,
+    today, openInvoices, visiblePayments, upcoming, goods, vendibles,
     services: data.products.filter((product) => product.kind === 'servicio'),
     pendingBalance: openInvoices.reduce((sum, invoice) => sum + saldoDe(invoice), 0),
     owing: openInvoices.filter((invoice) => invoice.paid < invoice.total),
@@ -229,8 +243,8 @@ export function resumen(data: AdminData) {
     todayAppointments: data.appointments.filter((item) => item.date === today && item.status !== 'Cancelada').sort((a, b) => a.time.localeCompare(b.time)),
     toConfirm: upcoming.filter((item) => item.status === 'Pendiente'),
     openOrders: data.orders.filter((order) => order.status === 'Pendiente' || order.status === 'Preparando'),
-    lowStock: goods.filter((product) => product.active && product.stock <= LOW_STOCK).sort((a, b) => a.stock - b.stock),
-    uncosted: goods.filter((product) => product.stock > (remaining.get(product.id) ?? 0) && product.cost === 0),
+    lowStock: vendibles.filter((product) => product.active && product.stock <= LOW_STOCK).sort((a, b) => a.stock - b.stock),
+    uncosted: vendibles.filter((product) => product.stock > (remaining.get(claveProducto(product)) ?? 0) && product.cost === 0),
     trashCount: data.trash.products.length + data.trash.orders.length + data.trash.appointments.length + data.trash.customers.length + data.trash.invoices.length + data.trash.images.length,
   }
 }

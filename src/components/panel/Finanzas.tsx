@@ -5,7 +5,7 @@ import { AlertTriangle, ChevronDown, Layers, ShoppingBag, ShoppingCart, Trash2, 
 import { saveContent } from '@/lib/store'
 import { Girando } from '../ui'
 import { cuentas, cuantos, dinero, lotStatus, shortDate, toCents, usePanel, type LotStatus, type Purchase } from './comun'
-import { Cabecera, Cifras, GraficoCobros, Nada, Segmentos, largo, usePaginas } from './piezas'
+import { BotonTitulo, Cabecera, Cifras, GraficoCobros, Nada, Segmentos, largo, usePaginas } from './piezas'
 
 function Caja({ titulo, valor, nota, suma, principal = false }: { titulo: string; valor: number; nota: string; suma: Array<[string, number]>; principal?: boolean }) {
   return <section className={`caja ${principal ? 'caja-principal oscuro' : ''}`}>
@@ -72,9 +72,9 @@ export function Finanzas() {
   }, [c])
   return <>
     <Cabecera titulo="Finanzas" detalle="Solo cuentan los pedidos y las citas que ya están pagados.">
-      <button type="button" className="btn btn-2" onClick={() => p.vender()} disabled={!p.r.goods.some((product) => product.stock > 0)}><ShoppingCart size={19} aria-hidden="true" />Venta</button>
-      <button type="button" className="btn btn-2" onClick={() => p.reponer()} disabled={!p.r.goods.length}><ShoppingBag size={19} aria-hidden="true" />Compra</button>
-      <button type="button" className="btn btn-2" onClick={p.nuevoGasto}><Wallet size={19} aria-hidden="true" />Gasto</button>
+      <BotonTitulo icono={<ShoppingCart size={19} aria-hidden="true" />} texto="Registrar venta" corto="Venta" apagado={!p.r.goods.some((product) => product.stock > 0)} alTocar={() => p.vender()} />
+      <BotonTitulo segundo icono={<ShoppingBag size={19} aria-hidden="true" />} texto="Registrar compra" corto="Compra" apagado={!p.r.goods.length} alTocar={() => p.reponer()} />
+      <BotonTitulo segundo icono={<Wallet size={19} aria-hidden="true" />} texto="Registrar gasto" corto="Gasto" alTocar={p.nuevoGasto} />
     </Cabecera>
 
     <div className="cajas">

@@ -3,15 +3,15 @@
 import { useState } from 'react'
 import { AlertCircle, CalendarDays, CalendarHeart, RotateCw, ShoppingBag } from 'lucide-react'
 import { Capa, CapaCabeza, Foto, Girando, WhatsApp } from '../ui'
-import { ElegirDia } from './Reserva'
-import { PASO_CITA, PASO_PEDIDO, PASOS_CITA, PASOS_PEDIDO, diaCorto, diasTexto, dinero, horaBonita, masDias, textoPrecio, type Historial as Datos, type MiCita, type MiPedido } from './util'
+import { ElegirDia, ElegirHora } from './Calendario'
+import { PASO_CITA, PASO_PEDIDO, PASOS_CITA, PASOS_PEDIDO, diaCorto, diasTexto, dinero, fechaLarga, horaBonita, masDias, textoPrecio, type Historial as Datos, type MiCita, type MiPedido } from './util'
 
 /** Los pasos de una cita o pedido, del primero al último. */
 function Pasos({ pasos, actual }: { pasos: string[]; actual: number }) {
   return <ol className="pasos">{pasos.map((nombre, i) => <li key={nombre} className={i < actual ? 'hecho' : i === actual ? 'ahora' : ''} aria-current={i === actual ? 'step' : undefined}>{nombre}</li>)}</ol>
 }
 
-function Cita({ cita, ocupada, enlace, alMover, alCancelar }: { cita: MiCita; ocupada: boolean; enlace: string; alMover: (cita: MiCita, dia: string, hora: string) => Promise<boolean>; alCancelar: (cita: MiCita) => void }) {
+function Cita({ cita, horario, ocupada, enlace, alMover, alCancelar }: { cita: MiCita; horario: string; ocupada: boolean; enlace: string; alMover: (cita: MiCita, dia: string, hora: string) => Promise<boolean>; alCancelar: (cita: MiCita) => void }) {
   const [modo, setModo] = useState<'' | 'mover' | 'cancelar'>('')
   const [dia, setDia] = useState(cita.date)
   const [hora, setHora] = useState(cita.time)
@@ -25,8 +25,9 @@ function Cita({ cita, ocupada, enlace, alMover, alCancelar }: { cita: MiCita; oc
     {cancelada ? <p className="estado" data-tono="quieto">Cita cancelada</p> : <Pasos pasos={PASOS_CITA} actual={PASO_CITA[cita.status] ?? 0} />}
     {!cancelada && cita.guaranteeDays > 0 && <p className="mia-nota">Retoque gratis hasta el {masDias(cita.date, cita.guaranteeDays)}</p>}
     {modo === 'mover' && <div className="mia-cambio">
-      <ElegirDia valor={dia} alCambiar={setDia} nombre={`dia-${cita.number}`} />
-      <label className="campo"><span>Hora que prefieres</span><input type="time" value={hora} onChange={(event) => setHora(event.target.value)} /></label>
+      <ElegirDia valor={dia} alCambiar={setDia} horario={horario} nombre={`dia-${cita.number}`} />
+      <ElegirHora valor={hora} alCambiar={setHora} dia={dia} horario={horario} nombre={`hora-${cita.number}`} />
+      {dia && hora && <p>Nueva fecha: <b>{fechaLarga(dia)}</b>, {horaBonita(hora)}</p>}
       <div className="capa-pie-2"><button type="button" className="btn btn-1" disabled={ocupada || !dia || !hora} onClick={async () => { if (await alMover(cita, dia, hora)) setModo('') }}>{ocupada ? <Girando texto="Guardando…" /> : 'Guardar nueva fecha'}</button><button type="button" className="btn btn-2" disabled={ocupada} onClick={() => setModo('')}>No cambiar</button></div>
     </div>}
     {modo === 'cancelar' && <div className="mia-cambio"><p>¿Cancelar tu cita de {cita.serviceName} del {d.semana} {d.dia} de {d.mes}?</p><div className="capa-pie-2"><button type="button" className="btn btn-peligro" disabled={ocupada} onClick={() => alCancelar(cita)}>{ocupada ? <Girando texto="Un momento…" /> : 'Sí, cancelar'}</button><button type="button" className="btn btn-2" disabled={ocupada} onClick={() => setModo('')}>No cancelar</button></div></div>}
@@ -63,8 +64,8 @@ function Pedido({ pedido, ocupado, enlace, alCambiar }: { pedido: MiPedido; ocup
   </article>
 }
 
-export function Historial({ abierto, alCerrar, pestana, alPestana, cuantos, datos, cargando, error, ocupado, alRecargar, enlaceWa, alMover, alCancelar, alCambiar }: {
-  abierto: boolean; alCerrar: () => void; pestana: 'citas' | 'pedidos'; alPestana: (p: 'citas' | 'pedidos') => void; cuantos: { orders: number; appointments: number }
+export function Historial({ horario, abierto, alCerrar, pestana, alPestana, cuantos, datos, cargando, error, ocupado, alRecargar, enlaceWa, alMover, alCancelar, alCambiar }: {
+  horario: string; abierto: boolean; alCerrar: () => void; pestana: 'citas' | 'pedidos'; alPestana: (p: 'citas' | 'pedidos') => void; cuantos: { orders: number; appointments: number }
   datos: Datos; cargando: boolean; error: string; ocupado: string; alRecargar: () => void; enlaceWa: (texto: string) => string
   alMover: (cita: MiCita, dia: string, hora: string) => Promise<boolean>; alCancelar: (cita: MiCita) => void; alCambiar: (pedido: MiPedido, rellenar: boolean) => void
 }) {
@@ -80,7 +81,7 @@ export function Historial({ abierto, alCerrar, pestana, alPestana, cuantos, dato
       {error && <p className="aviso-error" role="alert"><AlertCircle size={18} aria-hidden="true" />{error}</p>}
       {cargando && vacio && <div className="esqueletos" aria-label="Buscando…"><i /><i /></div>}
       {citas
-        ? datos.appointments.map((cita) => <Cita key={cita.number} cita={cita} ocupada={ocupado === cita.number} enlace={enlaceWa(`Hola, es sobre mi cita ${cita.number} (${cita.serviceName}).`)} alMover={alMover} alCancelar={alCancelar} />)
+        ? datos.appointments.map((cita) => <Cita key={cita.number} cita={cita} horario={horario} ocupada={ocupado === cita.number} enlace={enlaceWa(`Hola, es sobre mi cita ${cita.number} (${cita.serviceName}).`)} alMover={alMover} alCancelar={alCancelar} />)
         : datos.orders.map((pedido) => <Pedido key={pedido.number} pedido={pedido} ocupado={ocupado === pedido.number} enlace={enlaceWa(`Hola, es sobre mi pedido ${pedido.number}.`)} alCambiar={alCambiar} />)}
       {!cargando && vacio && <div className="vacio"><CalendarHeart size={40} strokeWidth={1.3} aria-hidden="true" /><h3>{citas ? 'Todavía no tienes citas' : 'Todavía no tienes pedidos'}</h3><p>{citas ? 'Cuando agendes una, aquí verás la fecha y cómo va.' : 'Cuando envíes uno, aquí verás cómo va.'}</p></div>}
       <p className="capa-nota">Se guardan solo en este teléfono. Mientras no te confirmemos, puedes cambiar la fecha de tu cita o tu pedido.</p>

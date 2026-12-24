@@ -3,8 +3,8 @@
 import { useMemo, useState } from 'react'
 import { Eye, MapPin, ReceiptText, ShoppingCart, Trash2, Wallet } from 'lucide-react'
 import { IconoProducto } from '../ui'
-import { ORDER_STATUSES, PAYMENT_STATUSES, coincide, cuantos, dinero, haceCuanto, mensajePedido, saldoDe, usePanel, waLink, type Order } from './comun'
-import { BotonWa, BuscarEnLista, Cabecera, Estado, Filtros, Menu, Nada, NotaFactura, Orden, SelectEstado, usePaginas } from './piezas'
+import { ORDER_STATUSES, PAYMENT_STATUSES, coincide, cuantos, dinero, haceCuanto, mensajePedido, nombrePago, saldoDe, usePanel, waLink, type Order } from './comun'
+import { BotonWa, BotonTitulo, BuscarEnLista, Cabecera, Estado, Filtros, Menu, Nada, NotaFactura, Orden, SelectEstado, usePaginas } from './piezas'
 
 /** El paso que sigue para un pedido. */
 export const PASO_PEDIDO: Record<string, { texto: string; estado: string }> = {
@@ -35,10 +35,10 @@ export function FilaPedido({ order, corta = false }: { order: Order; corta?: boo
       <ul>{order.items.slice(0, 3).map((line, index) => <li key={index}><b>{line.quantity} ×</b> {line.name}</li>)}{order.items.length > 3 && <li>y {order.items.length - 3} más</li>}</ul>
       {order.address && <span className="fila-nota"><MapPin size={14} aria-hidden="true" />{order.address}</span>}
     </div>
-    <div className="fila-monto"><strong className="cifra">{dinero(order.total)}</strong><NotaFactura invoice={invoice} /></div>
+    <div className="fila-monto"><strong className="cifra">{dinero(order.total)}</strong><NotaFactura invoice={invoice} pago={order.paymentStatus} /></div>
     <div className="fila-hacer">
       <SelectEstado nombre={`Estado del pedido de ${order.customerName}`} valor={order.status} opciones={ORDER_STATUSES} alCambiar={(estado) => guardar(estado, order.paymentStatus)} />
-      <SelectEstado nombre={`Pago del pedido de ${order.customerName}`} valor={order.paymentStatus} opciones={PAYMENT_STATUSES} alCambiar={(pago) => guardar(order.status, pago)} />
+      <SelectEstado nombre={`Pago del pedido de ${order.customerName}`} valor={order.paymentStatus} opciones={PAYMENT_STATUSES} texto={nombrePago} alCambiar={(pago) => guardar(order.status, pago)} />
       <BotonWa href={wa} nombre={order.customerName} />
       <Menu nombre={`Más acciones del pedido de ${order.customerName}`} acciones={[
         { texto: 'Ver el pedido', icono: <Eye size={18} />, alTocar: () => p.verPedido(order) },
@@ -70,7 +70,7 @@ export function Pedidos({ filtroInicial }: { filtroInicial: string }) {
   const abiertos = p.r.openOrders.length
   return <>
     <Cabecera titulo="Pedidos" detalle={abiertos ? `${cuantos(abiertos, 'pedido', 'pedidos')} por atender.` : 'No hay pedidos por atender.'}>
-      {p.can('ventaFuera') && <button type="button" className="btn btn-1" disabled={!p.r.goods.some((product) => product.stock > 0)} onClick={() => p.vender()}><ShoppingCart size={19} aria-hidden="true" />Registrar venta</button>}
+      {p.can('ventaFuera') && <BotonTitulo icono={<ShoppingCart size={19} aria-hidden="true" />} texto="Registrar venta" corto="Venta" apagado={!p.r.goods.some((product) => product.stock > 0)} alTocar={() => p.vender()} />}
     </Cabecera>
     <div className="herramientas tope" ref={tope}>
       <Filtros nombre="Filtrar pedidos" valor={filtro} alCambiar={setFiltro} opciones={[['', 'Todos', p.data.orders.length], ['abiertos', 'Por atender', abiertos], ['sinpagar', 'Sin pagar', p.data.orders.filter((order) => pasa(order, 'sinpagar')).length], ['enviados', 'Enviados y entregados'], ['cancelados', 'Cancelados']]} />
@@ -80,7 +80,7 @@ export function Pedidos({ filtroInicial }: { filtroInicial: string }) {
       </div>
     </div>
     {pedidos.length > 0 && <div className="hoja">
-      <div className="filas-cabeza fila-pedido" aria-hidden="true"><span>Clienta</span><span>Artículos</span><span>Total</span><span>Estado y pago</span></div>
+      <div className="filas-cabeza fila-pedido" aria-hidden="true"><span>Clienta</span><span>Artículos</span><span>Total</span><span className="cabeza-estados"><span>Estado</span><span>Pago</span></span></div>
       <ul className="filas">{trozo.map((order) => <FilaPedido key={order.id} order={order} />)}</ul>
     </div>}
     {control}

@@ -1,10 +1,10 @@
-// Citas: una agenda por días. Arriba, los próximos 14 días en arcos (con cuántas
-// citas hay en cada uno); abajo, cada día con sus citas en orden de hora.
+// Citas: una agenda por días. Arriba, los próximos 14 días (con cuántas citas
+// hay en cada uno); abajo, cada día con sus citas en orden de hora.
 import { useMemo, useState } from 'react'
 import { CalendarPlus, Check, Eye, ReceiptText, RotateCcw, Sparkles, Trash2, Wallet } from 'lucide-react'
 import { IconoServicio } from '../ui'
-import { mayuscula, APPOINTMENT_STATUSES, PAYMENT_STATUSES, coincide, cuantos, diaLargo, dinero, masDiasIso, mensajeCita, niceTime, parteDia, perkUntil, saldoDe, usePanel, waLink, type Appointment } from './comun'
-import { BotonWa, BuscarEnLista, Cabecera, Estado, Filtros, Menu, Nada, NotaFactura, SelectEstado, usePaginas } from './piezas'
+import { mayuscula, APPOINTMENT_STATUSES, PAYMENT_STATUSES, coincide, cuantos, diaLargo, dinero, masDiasIso, mensajeCita, niceTime, nombrePago, parteDia, perkUntil, saldoDe, usePanel, waLink, type Appointment } from './comun'
+import { BotonWa, BotonTitulo, BuscarEnLista, Cabecera, Estado, Filtros, Menu, Nada, NotaFactura, SelectEstado, usePaginas } from './piezas'
 
 /** El paso que sigue para una cita: confirmar, o marcarla como hecha si ya es su día. */
 export function pasoCita(item: Appointment, hoy: string): { texto: string; estado: string } | null {
@@ -28,12 +28,12 @@ export function FilaCita({ item, corta = false }: { item: Appointment; corta?: b
       {!corta && item.notes && <span className="fila-nota">Nota: {item.notes}</span>}
       {!corta && item.guaranteeDays > 0 && !cerrada && <span className="fila-nota"><Sparkles size={14} aria-hidden="true" />Retoque gratis hasta el {perkUntil(item.date, item.guaranteeDays)}</span>}
     </div>
-    <div className="fila-monto"><strong className="cifra">{dinero(item.price)}</strong>{!corta && <NotaFactura invoice={invoice} />}</div>
+    <div className="fila-monto"><strong className="cifra">{dinero(item.price)}</strong>{!corta && <NotaFactura invoice={invoice} pago={item.paymentStatus} />}</div>
     {corta
       ? <div className="fila-hacer">{paso ? <button type="button" className={`btn btn-ch ${item.status === 'Pendiente' ? 'btn-1' : 'btn-2'}`} onClick={() => guardar(paso.estado, item.paymentStatus)}><Check size={17} aria-hidden="true" />{paso.texto}</button> : <Estado valor={item.status} />}<BotonWa href={wa} nombre={item.customerName} /></div>
       : <div className="fila-hacer">
         <SelectEstado nombre={`Estado de la cita de ${item.customerName}`} valor={item.status} opciones={APPOINTMENT_STATUSES} alCambiar={(estado) => guardar(estado, item.paymentStatus)} />
-        <SelectEstado nombre={`Pago de la cita de ${item.customerName}`} valor={item.paymentStatus} opciones={PAYMENT_STATUSES} alCambiar={(pago) => guardar(item.status, pago)} />
+        <SelectEstado nombre={`Pago de la cita de ${item.customerName}`} valor={item.paymentStatus} opciones={PAYMENT_STATUSES} texto={nombrePago} alCambiar={(pago) => guardar(item.status, pago)} />
         <BotonWa href={wa} nombre={item.customerName} />
         <Menu nombre={`Más acciones de la cita de ${item.customerName}`} acciones={[
           { texto: 'Ver la cita', icono: <Eye size={18} />, alTocar: () => p.verCita(item) },
@@ -78,7 +78,7 @@ export function Citas({ filtroInicial }: { filtroInicial: string }) {
 
   return <>
     <Cabecera titulo="Citas" detalle={toConfirm.length ? `${cuantos(toConfirm.length, 'cita espera', 'citas esperan')} tu confirmación.` : 'Todas las citas próximas están confirmadas.'}>
-      <button type="button" className="btn btn-1" disabled={!services.length} onClick={agendar}><CalendarPlus size={19} aria-hidden="true" />Nueva cita</button>
+      <BotonTitulo icono={<CalendarPlus size={19} aria-hidden="true" />} texto="Nueva cita" corto="Nueva" apagado={!services.length} alTocar={agendar} />
     </Cabecera>
 
     <div className="dias" role="group" aria-label="Ver un día">{dias.map(({ fecha, citas: n }) => {

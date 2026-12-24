@@ -72,7 +72,7 @@ Alma Esencial (antes la web de una clienta llamada «Ela Esencia») es una aplic
 - Los productos de ejemplo se ponen una sola vez (`content.productsSeeded`); borrar todos los productos ya no los hace volver.
 - Correo y notificación de un pedido/cita nuevo se mandan al mismo tiempo (`Promise.allSettled`).
 
-## Inventario por lotes (FIFO) y Finanzas (igual que JB Tech Store, sin opciones)
+## Inventario por lotes (FIFO) y Finanzas (igual que JB Tech Store)
 
 - **Compras por lotes** (tabla `purchases`, creada por `ensureSchema()`): cada «Reponer» crea un lote con su costo y con qué dinero se pagó (`fund`: 'capital' o 'reinversion'). Al vender (pedido de la tienda, venta por fuera o reactivar un pedido) sale primero del lote más viejo con unidades (`takeStock`/`consumeFifoCost`). Cancelar o borrar un pedido devuelve las unidades a sus lotes (`returnStock`). Cada línea del pedido guarda `cost` (por unidad) y, si aplica, `reinvCost`/`reinvQty`.
 - `products.cost` = costo del próximo lote que se vende (lo pone el sistema). `products.original_price` = precio de antes (tachado en la tienda). **La tienda pública nunca recibe `cost`.**
@@ -85,13 +85,24 @@ Alma Esencial (antes la web de una clienta llamada «Ela Esencia») es una aplic
 ## Bolsa, animaciones e íconos (septiembre 2026)
 
 - **Bolsa como JB:** al agregar NO se abre la bolsa; sale un aviso con "Ver bolsa". La cantidad nunca baja de 1 con "−" (para quitar está la papelera) ni pasa de la existencia; se puede escribir a mano (`QtyInput`).
-- **Animaciones al bajar:** lo que ya está en pantalla se muestra enseguida y cada sección se anima una sola vez (`useScrollReveal` + clase `reveal-on` en `<html>`). Antes todo empezaba invisible y las secciones del borde se prendían y apagaban (parpadeo).
+- **Movimiento (20 de diciembre de 2026, pedido por el dueño):** la portada entra al abrir la web, y las secciones, servicios y productos aparecen cada vez que entran a la pantalla, al bajar y al subir (`tienda/movimiento.ts` pone `data-asoma`; los estilos están al final de `tienda.css`). La idea es una sola: el producto sube desde la repisa dorada. Una pieza se esconde solo cuando ya salió del todo, con 90 px de margen, para que no parpadee en el borde. Con el ratón: la foto se acerca, la repisa se marca, el botón se llena y la portada acompaña. Con el dedo: el producto que va por el centro se realza solo (`data-centro`), lo que se toca se hunde y las fotos se corren un poco al bajar. Al agregar, la foto vuela hasta la bolsa. Si el equipo pide menos movimiento, todo queda quieto.
 - **Íconos de la tienda** (`android-chrome-*`, `apple-touch-icon`): fondo crema #f0e4d4 completo con «Alma» centrado (Cormorant Garamond cursiva), sin la mancha recortada; los favicon llevan una «A». En el manifest y en `__root.tsx` llevan `?v=3` para que los teléfonos los actualicen (súbelo si los cambias).
 
-## Varias fotos por artículo
+## Opciones de un producto (diciembre de 2026, pedido por el dueño)
+
+Un producto puede tener de 2 a 12 opciones en la misma tarjeta, cada una con su nombre, precio, unidades y foto opcional: el set completo o solo el jabón; 100 ml o 200 ml. Función `opciones`, desde el plan Profesional. Los servicios no llevan opciones.
+
+- **Datos**: columnas `products.options` (jsonb) y `purchases.option_id` (0 = sin opciones), que crea sola `ensureSchema()`, y `orders.items[].optionId`. Con opciones, `products.price` y `products.cost` son los de la primera y `products.stock` la suma: no escribirlos por separado.
+- **Código compartido**: `src/lib/opciones.ts`. La bolsa, los pedidos y las compras usan la clave del producto o de su opción (`claveDe`: «6» o «6-14»). En pedidos, facturas y WhatsApp el nombre queda «Producto: opción».
+- **Unidades y lotes**: cada opción lleva su cuenta, sus compras y su costo. Vender el set no descuenta los sueltos. Las unidades se cambian con `changeStock`, que toca solo esa opción en la misma consulta. Al agregar opciones a un producto que ya existía, la primera se queda con sus unidades y sus compras; una opción con unidades compradas sin vender no se puede quitar.
+- **Una sola foto principal por producto, como JB Tech Store**: las demás van en las opciones. La foto manda: tocar una miniatura, deslizar o usar la flecha escoge esa opción y cambian solos el nombre, el precio, las unidades y el botón. La opción sin foto usa la principal. Las fotos que un producto tuviera de antes no salen en la tienda y el panel las conserva hasta que se borren a propósito.
+- **Tienda**: la tarjeta dice «Desde RD$…» y «Elegir»; si las opciones se distinguen por su foto (`opcionesConFoto`), se escoge tocándola ahí mismo y el botón pasa a «Agregar». **Panel**: «Agregar opciones con otro precio» en el producto; «Reponer» y «Registrar venta» preguntan cuál (`r.vendibles`).
+- **Plan Básico**: se ve y se edita solo la primera opción. Las demás no se borran y vuelven al subir de plan.
+
+## Varias fotos (solo en los servicios)
 
 - `products.images` (jsonb, creada por `ensureSchema()`): fotos extra además de `image` (la principal). Hasta 11 en total. En el panel se suben varias a la vez, se elige la principal y se quitan; las que ya no se usan van a la papelera de imágenes.
-- En la tienda, cada tarjeta tiene una galería que se desliza (scroll-snap, como JB) con contador "1/4"; al tocar la foto o el nombre se abre una ficha grande con la galería, la descripción y el botón de agregar/agendar.
+- En la tienda, cada tarjeta de servicio tiene una galería que se desliza (scroll-snap, como JB) con contador "1/4"; al tocar la foto o el nombre se abre una ficha grande con la galería, la descripción y el botón de agregar/agendar.
 
 ## Planes (octubre 2026)
 
@@ -144,10 +155,17 @@ Era la web de una clienta («Ela Esencia»). El dueño (GADR Net) la vende ahora
 
 ## Rediseño de la tienda y del panel (diciembre 2026, rama local `rediseno/alma-esencial`)
 
-Solo cambió la interfaz: `src/lib/`, `db/`, `wrangler.jsonc` y `package.json` están igual que en `main`. **Sin publicar** hasta que el dueño lo autorice.
+Segunda mejora el 19 de diciembre de 2026 con las guías de JB Tech Store (sin commit). Solo cambió la interfaz: `src/lib/`, `db/`, `wrangler.jsonc` y `package.json` están igual que en `main`. **Sin publicar** hasta que el dueño lo autorice.
 
-- **Idea:** un arco es un servicio y una repisa es un producto. Se repite en la portada, las tarjetas, los íconos, los días de la agenda, el botón «Crear» y los candados.
-- **Colores** (variables de `base.css`): marfil `#f6efe2` (fondo), nata `#fffcf6` (hojas y campos), arena `#ece1cf` (rellenos), rubor `#f1ddcd` (servicios, selección), cacao `#2b241c` (texto, barra del panel), caoba `#85532f` (botón principal, enlaces), dorado `#c9a26a` (filos y contadores, nunca texto sobre claro), y estados: bien `#35623f`, espera `#7d500b`, en curso `#3a596c`, peligro `#a1331f`, oferta `#93394a`, WhatsApp `#1b7a47`. Los textos pasan el contraste AA.
+- **Idea (mejorada el 19 de diciembre de 2026):** la marca se reconoce por la firma manuscrita, la repisa dorada y la carta de servicios. El arco queda en un solo sitio, la foto de la marca: portada de la tienda, su vista previa en Textos y la entrada del panel. Todo lo demás es recto; no repartirlo otra vez por días, tarjetas, botones o íconos, porque repetido parecía una plantilla y se confundía con Ritual Cobre.
+- **Portada:** fondo caoba, dice qué se hace y dónde, desde cuánto, el horario y la ubicación, con «Ver servicios y agendar» y «Preguntar» (WhatsApp). El precio sale del servicio visible más barato; el horario y la ubicación, de Textos.
+- **Servicios como carta de salón:** foto, nombre, duración, puntitos y precio, en un renglón cada uno. **Productos** sobre la repisa.
+- **Filtros** (`tienda/Filtros.tsx`, estado `Filtros` en `tienda/util.ts`): categoría, búsqueda, tramo de precio, disponibles, rebajados y orden. Cada uno dice cuántos hay, los puestos se quitan con un toque y quedan en la dirección (`?categoria=…&precio=…`), así se puede recargar o compartir.
+- **Cita** (`tienda/Calendario.tsx`): un solo calendario y una lista de horas. Los días y las horas salen del texto «Horario» del panel (`leerHorario`); si no se entiende, se ofrece de 8 a 7 todos los días. En Textos, debajo del campo, se lee lo que el calendario entendió. No esconde las horas ya ocupadas: eso cambia el funcionamiento y está propuesto aparte.
+- **Formularios** (`tienda/Campos.tsx`): el error sale escrito debajo de cada dato y el cursor va al primero que falta.
+- **Panel:** en «Registrar venta» y «Registrar compra» el producto se escoge con su foto, precio y existencias (`ElegirProducto` en `panel/Formularios.tsx`). `BotonTitulo` pone nombre corto en el teléfono. Un pago «Pendiente» se lee «Sin pagar» (`nombrePago`; lo guardado no cambia). «Nueva cita» propone la primera hora libre del próximo día abierto. El dinero va sin «.00» cuando no hay centavos.
+- **Textos:** los de la prueba local (`demo/datos-ficticios.mjs`) informan y no llevan frases de ambiente. Los de fábrica de `store.ts` no se tocaron: al publicar, se cambian en el panel.
+- **Colores** (variables de `base.css`): marfil `#f6efe2` (fondo), caoba también de fondo en la portada y en la entrada del panel, nata `#fffcf6` (hojas y campos), arena `#ece1cf` (rellenos), rubor `#f1ddcd` (servicios, selección), cacao `#2b241c` (texto, barra del panel), caoba `#85532f` (botón principal, enlaces), dorado `#c9a26a` (filos y contadores, nunca texto sobre claro), y estados: bien `#35623f`, espera `#7d500b`, en curso `#3a596c`, peligro `#a1331f`, oferta `#93394a`, WhatsApp `#1b7a47`. Los textos pasan el contraste AA.
 - **Letras** (en `public/fonts`, licencia OFL): Cormorant Garamond en títulos y cifras grandes, Jost en todo lo demás, Mrs Saint Delafield solo en la marca. Ya no se usa DM Mono ni etiquetas en mayúsculas.
 - **Fotos:** las del catálogo tienen copias en `public/catalogo/w480` y `w900` (webp) y `Foto` escoge la del tamaño justo. Si una foto no carga sale `public/sin-foto.svg`.
 - **Tienda:** en el teléfono hay una barra abajo (Servicios, Productos, WhatsApp, Mis citas, Bolsa), buscador de todo, filtros y orden, y la ficha con fotos que se amplían.

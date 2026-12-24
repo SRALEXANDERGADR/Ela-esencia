@@ -19,7 +19,7 @@ function FilaFactura({ invoice }: { invoice: Invoice }) {
       <Pagado invoice={invoice} />
       <span>{!activa ? `Total ${dinero(invoice.total)}` : saldo === 0 ? `Completa: ${dinero(invoice.total)}` : invoice.paid === 0 ? 'Sin abonos todavía' : `Pagó ${dinero(invoice.paid)} de ${dinero(invoice.total)}`}</span>
     </div>
-    <div className="fila-monto">{activa && saldo > 0 ? <><span>Falta</span><strong className="cifra">{dinero(saldo)}</strong></> : <EstadoFactura invoice={invoice} />}</div>
+    <div className="fila-monto">{activa && saldo > 0 ? <><span className="rotulo">Falta</span><strong className="cifra">{dinero(saldo)}</strong></> : <EstadoFactura invoice={invoice} />}</div>
     <div className="fila-hacer">
       {activa && saldo > 0 && <button type="button" className="btn btn-2 btn-ch" onClick={() => p.abonar(invoice)}><Wallet size={17} aria-hidden="true" />Abonar</button>}
       <Menu nombre={`Más acciones de la factura ${invoice.folio}`} acciones={[

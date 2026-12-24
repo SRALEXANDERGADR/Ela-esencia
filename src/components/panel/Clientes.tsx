@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { CalendarPlus, Eye, Pencil, Trash2, UserPlus, Users } from 'lucide-react'
 import { coincide, cuantos, dinero, haceCuanto, primerNombre, saldoDe, shopName, telefono, usePanel, waLink, type AdminData, type Customer } from './comun'
-import { BotonWa, BuscarEnLista, Cabecera, Filtros, Menu, Nada, Orden, usePaginas } from './piezas'
+import { BotonWa, BotonTitulo, BuscarEnLista, Cabecera, Filtros, Menu, Nada, Orden, usePaginas } from './piezas'
 
 /** Historial de una clienta: pedidos, citas, facturas, lo que debe y su última actividad. */
 export function historialDe(data: AdminData, customer: Customer) {
@@ -27,7 +27,7 @@ export function Clientes() {
   const { trozo, control, tope } = usePaginas(lista, filtro + busca + orden)
   const deben = todas.filter((fila) => fila.debe > 0).length
   return <>
-    <Cabecera titulo="Clientas" detalle="Se guardan solas cuando hacen un pedido o agendan una cita."><button type="button" className="btn btn-1" onClick={() => p.editarCliente()}><UserPlus size={19} aria-hidden="true" />Nueva clienta</button></Cabecera>
+    <Cabecera titulo="Clientas" detalle="Se guardan solas cuando hacen un pedido o agendan una cita."><BotonTitulo icono={<UserPlus size={19} aria-hidden="true" />} texto="Nueva clienta" corto="Nueva" alTocar={() => p.editarCliente()} /></Cabecera>
     <div className="herramientas tope" ref={tope}>
       <Filtros nombre="Filtrar clientas" valor={filtro} alCambiar={setFiltro} opciones={[['', 'Todas', todas.length], ['deben', 'Con saldo pendiente', deben]]} />
       <div className="buscar-orden">
@@ -44,7 +44,7 @@ export function Clientes() {
           {customer.notes && <span className="fila-nota">{customer.notes}</span>}
         </div>
         <div className="fila-cosas"><span>{[appointments.length > 0 && cuantos(appointments.length, 'cita', 'citas'), orders.length > 0 && cuantos(orders.length, 'pedido', 'pedidos')].filter(Boolean).join(', ') || 'Sin movimientos'}</span><span className="fila-nota">{haceCuanto(new Date(ultima))}</span></div>
-        <div className="fila-monto">{debe > 0 ? <><span>Debe</span><strong className="cifra">{dinero(debe)}</strong></> : <span>Al día</span>}</div>
+        <div className="fila-monto">{debe > 0 ? <><span className="rotulo">Debe</span><strong className="cifra">{dinero(debe)}</strong></> : <span>Al día</span>}</div>
         <div className="fila-hacer">
           <BotonWa href={saludoWa(customer)} nombre={customer.name} />
           <Menu nombre={`Más acciones de ${customer.name}`} acciones={[

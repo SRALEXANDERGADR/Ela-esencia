@@ -3,8 +3,10 @@
 
    Parte de lo que la marca ya tenía: crema, dorado y caoba, el logo en letra
    cursiva, Cormorant Garamond y el arco de la portada que se comparte.
-   El sistema tiene una sola idea propia, y siempre significa lo mismo:
-     · ARCO (espejo del tocador)  = un servicio, algo que se te hace.
+   Cada cosa tiene su forma, y siempre significa lo mismo:
+     · ARCO = la foto de portada de la marca. Sale una sola vez, en la portada
+       (y en la entrada del panel). No repartirlo por otras piezas.
+     · CARTA (nombre, duración, puntitos y precio) = un servicio que se agenda.
      · REPISA (foto cuadrada sobre una línea dorada) = un producto que te llevas.
    Todo lo demás se queda callado para que hablen las fotos.
 
@@ -36,7 +38,7 @@
   --tinta-2: #65563f;         /* texto secundario: 6.2:1 sobre marfil */
   --crema-2: #d8c9b2;         /* texto secundario sobre cacao */
   /* ── Marca ── */
-  --caoba: #85532f;           /* botón principal, enlaces, foco */
+  --caoba: #85532f;           /* portada, botón principal, enlaces */
   --caoba-2: #6b4124;         /* al pasar el cursor o presionar */
   --dorado: #c9a26a;          /* líneas, repisas, adornos */
   --dorado-claro: #ead9bb;
@@ -58,7 +60,6 @@
   /* ── Formas ── */
   --r: 6px;
   --r-g: 14px;
-  --arco: 999px 999px var(--r) var(--r);
   --sombra-capa: 0 30px 70px -20px rgba(43, 30, 16, .45);
   /* ── Movimiento ── */
   --sale: cubic-bezier(.23, 1, .32, 1);
@@ -78,8 +79,8 @@ h1, h2, h3, h4, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 600; text-wrap: balance; font-variant-numeric: lining-nums; }
 ::selection { background: var(--dorado-claro); }
-:focus-visible { outline: 2.5px solid var(--caoba); outline-offset: 3px; border-radius: 3px; }
-.oscuro :focus-visible, .sobre-cacao :focus-visible { outline-color: var(--dorado); }
+:focus-visible { outline: 2.5px solid var(--tinta); outline-offset: 3px; border-radius: 3px; }
+.oscuro :focus-visible, .sobre-cacao :focus-visible, .sobre-caoba :focus-visible { outline-color: #f3dfbb; }
 .solo-lector { position: absolute !important; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cifra { font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
 .saltar { position: fixed; z-index: 500; top: calc(var(--gd-h, 0px) + 8px); left: 12px; padding: 12px 18px; border-radius: var(--r); background: var(--cacao); color: var(--nata); transform: translateY(-300%); }
@@ -102,6 +103,9 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; text-wrap: balance; fo
 .btn-wa { background: var(--whatsapp); color: #fff; }
 .btn-peligro { background: var(--peligro); color: #fff; }
 .btn-peligro-2 { border-color: rgba(161, 51, 31, .4); color: var(--peligro); }
+.btn-claro { background: var(--nata); color: var(--caoba-2); }
+.btn-borde { border-color: rgba(255, 252, 246, .6); color: var(--nata); }
+.btn-cuadrado { width: 48px; padding: 0; flex: none; }
 .btn-ancho { width: 100%; }
 .btn-ch { min-height: 40px; padding: 6px 15px; font-size: 15px; }
 .btn:disabled { background: var(--arena); color: var(--tinta-2); border-color: transparent; }
@@ -110,6 +114,8 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; text-wrap: balance; fo
   .btn-1:hover:not(:disabled) { background: var(--caoba-2); }
   .btn-2:hover:not(:disabled) { border-color: var(--tinta); background: rgba(255, 252, 246, .7); }
   .btn-3:hover:not(:disabled) { background: #e2d4bd; }
+  .btn-claro:hover { background: var(--dorado-claro); }
+  .btn-borde:hover { background: rgba(255, 252, 246, .12); border-color: var(--nata); }
   .btn-wa:hover { background: var(--whatsapp-2); }
   .btn-peligro:hover { background: #84281a; }
   .btn-peligro-2:hover:not(:disabled) { background: var(--peligro-f); border-color: var(--peligro); }
@@ -132,8 +138,12 @@ button.enlace, .enlace-alto { min-height: 44px; display: inline-flex; align-item
 .campo input:not([type='checkbox'], [type='radio'], [type='file']), .campo select, .campo textarea, .entrada {
   width: 100%; min-height: 50px; padding: 11px 14px; border: 1px solid var(--linea-campo); border-radius: var(--r); background: #fffefb; font-size: 16px; line-height: 1.4; transition: border-color .15s ease, box-shadow .15s ease; }
 .campo textarea { resize: vertical; min-height: 88px; }
-.campo input:focus, .campo select:focus, .campo textarea:focus, .entrada:focus { outline: none; border-color: var(--caoba); box-shadow: 0 0 0 3px rgba(133, 83, 47, .22); }
-.campo input:user-invalid, .campo textarea:user-invalid, .campo select:user-invalid { border-color: var(--peligro); }
+.campo input:focus, .campo select:focus, .campo textarea:focus, .entrada:focus { outline: none; border-color: var(--tinta); box-shadow: 0 0 0 3px rgba(43, 36, 28, .18); }
+form:not([novalidate]) .campo :is(input, textarea, select):user-invalid, .campo :is(input, textarea)[aria-invalid='true'] { border-color: var(--peligro); box-shadow: inset 0 0 0 1px var(--peligro); }
+.campo [aria-invalid='true']:focus { box-shadow: 0 0 0 3px rgba(161, 51, 31, .2); }
+/* El error va debajo de su dato, en rojo. El foco es siempre tinta, para no confundirlos. */
+.falla { display: flex; gap: 6px; align-items: flex-start; font-weight: 500; font-size: 15px; line-height: 1.35; color: var(--peligro); }
+.falla svg { flex: none; margin-top: 2px; }
 .campo input::placeholder, .campo textarea::placeholder, .entrada::placeholder { color: #857355; opacity: 1; }
 .campo select, select.entrada { appearance: none; padding-right: 40px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' fill='none' stroke='%2385532f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 5.5 5.5 5.5-5.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
 .campos-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 16px; }
@@ -149,7 +159,7 @@ button.enlace, .enlace-alto { min-height: 44px; display: inline-flex; align-item
 .cantidad button:disabled { color: #bcab8f; }
 .cantidad input { width: 100%; height: 100%; text-align: center; border: 0; background: none; font-weight: 500; font-size: 16px; font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield; }
 .cantidad input::-webkit-inner-spin-button { appearance: none; margin: 0; }
-.cantidad input:focus { outline: 2px solid var(--caoba); outline-offset: -2px; border-radius: 3px; }
+.cantidad input:focus { outline: 2px solid var(--tinta); outline-offset: -2px; border-radius: 3px; }
 
 /* ── Estados ── */
 .estado { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 9px; border-radius: 99px; font-weight: 500; font-size: 14px; line-height: 1.45; white-space: nowrap; background: var(--quieto-f); color: var(--quieto); }
@@ -217,7 +227,7 @@ button.enlace, .enlace-alto { min-height: 44px; display: inline-flex; align-item
 
 /* ── Cuando algo falla ── */
 .pantalla-error { min-height: calc(100dvh - var(--gd-h, 0px)); display: grid; place-items: center; padding: 28px 20px; text-align: center; }
-.pantalla-error > div { display: grid; justify-items: center; gap: 14px; width: min(400px, 100%); padding: 96px 34px 40px; border-radius: 999px 999px var(--r) var(--r); background: var(--rubor); box-shadow: 0 0 0 10px var(--marfil), 0 0 0 11.5px var(--dorado); }
+.pantalla-error > div { display: grid; justify-items: center; gap: 14px; width: min(400px, 100%); padding: 44px 30px 38px; border-radius: var(--r) var(--r) 0 0; background: var(--rubor); border-bottom: 6px solid var(--dorado); }
 .pantalla-error h1 { font-size: 38px; line-height: 1; margin-top: 14px; }
 .pantalla-error p { color: var(--tinta-2); }
 

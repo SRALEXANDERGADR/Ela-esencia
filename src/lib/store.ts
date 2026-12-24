@@ -8,6 +8,7 @@ import { createSession, clearSession, verifyPassword, verifySession } from './au
 import { parseEmailList, sendAppointmentNotificationEmail, sendOrderNotificationEmail } from './email'
 import { deleteImage, imagePathFromUrl } from './fotos'
 import { formatMoney } from './money'
+import { MAX_OPCIONES, MIN_OPCIONES, claveDe, nombreConOpcion, opcionDe, type Opcion } from './opciones'
 import { CLAVES_POR_FUNCION, puede, type Funcion } from './plan'
 import { currentPlan, requirePlan } from './plan-server'
 import { generateVapidKeys, sendPush } from './push'
@@ -20,7 +21,7 @@ import type { PushMessage, VapidKeys } from './push'
 const TRASH_DAYS = 30
 const TRASH_MS = TRASH_DAYS * 24 * 60 * 60 * 1000
 
-export type CartLine = { productId: number; name: string; price: number; quantity: number; image: string }
+export type CartLine = { productId: number; optionId?: number; optionName?: string; name: string; price: number; quantity: number; image: string }
 
 const defaultContent: Record<string, string> = {
   brandName: BRAND.name,
@@ -145,19 +146,21 @@ function ensureSchema(): Promise<void> {
       // Sube el número si agregas otra tabla/columna aquí.
       const result = await db.execute(sql`select
         (select count(*) from information_schema.tables where table_schema = current_schema() and table_name in ('push_subscriptions', 'purchases', 'expenses'))
-        + (select count(*) from information_schema.columns where table_schema = current_schema() and ((table_name = 'invoices' and column_name = 'deleted_at') or (table_name = 'products' and column_name in ('cost', 'original_price', 'images', 'guarantee_days')) or (table_name = 'orders' and column_name = 'access_token') or (table_name = 'appointments' and column_name in ('access_token', 'guarantee_days')))) as n`)
+        + (select count(*) from information_schema.columns where table_schema = current_schema() and ((table_name = 'invoices' and column_name = 'deleted_at') or (table_name = 'products' and column_name in ('cost', 'original_price', 'images', 'guarantee_days', 'options')) or (table_name = 'purchases' and column_name = 'option_id') or (table_name = 'orders' and column_name = 'access_token') or (table_name = 'appointments' and column_name in ('access_token', 'guarantee_days')))) as n`)
       const rows = ((result as unknown as { rows?: Array<{ n: number | string }> }).rows ?? (result as unknown as Array<{ n: number | string }>)) || []
-      if (Number(rows[0]?.n ?? 0) >= 11) return
+      if (Number(rows[0]?.n ?? 0) >= 13) return
       await db.execute(sql`ALTER TABLE "invoices" ADD COLUMN IF NOT EXISTS "deleted_at" timestamp`)
       await db.execute(sql`ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "cost" integer NOT NULL DEFAULT 0`)
       await db.execute(sql`ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "original_price" integer NOT NULL DEFAULT 0`)
       await db.execute(sql`ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "images" jsonb NOT NULL DEFAULT '[]'::jsonb`)
+      await db.execute(sql`ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "options" jsonb NOT NULL DEFAULT '[]'::jsonb`)
       // «Mis citas y pedidos» (clave secreta) y días de retoque o de cambio.
       await db.execute(sql`ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "guarantee_days" integer NOT NULL DEFAULT 0`)
       await db.execute(sql`ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "access_token" text NOT NULL DEFAULT ''`)
       await db.execute(sql`ALTER TABLE "appointments" ADD COLUMN IF NOT EXISTS "access_token" text NOT NULL DEFAULT ''`)
       await db.execute(sql`ALTER TABLE "appointments" ADD COLUMN IF NOT EXISTS "guarantee_days" integer NOT NULL DEFAULT 0`)
       await db.execute(sql`CREATE TABLE IF NOT EXISTS "purchases" ("id" serial PRIMARY KEY, "product_id" integer NOT NULL, "product_name" text NOT NULL, "fund" text NOT NULL DEFAULT 'capital', "quantity" integer NOT NULL, "unit_cost" integer NOT NULL, "total_cost" integer NOT NULL, "remaining_quantity" integer NOT NULL, "notes" text NOT NULL DEFAULT '', "created_at" timestamp NOT NULL DEFAULT now())`)
+      await db.execute(sql`ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "option_id" integer NOT NULL DEFAULT 0`)
       await db.execute(sql`CREATE TABLE IF NOT EXISTS "expenses" ("id" serial PRIMARY KEY, "type" text NOT NULL DEFAULT 'negocio', "description" text NOT NULL, "amount" integer NOT NULL, "created_at" timestamp NOT NULL DEFAULT now())`)
       await db.execute(sql`CREATE TABLE IF NOT EXISTS "push_subscriptions" ("id" serial PRIMARY KEY, "endpoint" text NOT NULL UNIQUE, "p256dh" text NOT NULL, "auth" text NOT NULL, "label" text NOT NULL DEFAULT '', "created_at" timestamp NOT NULL DEFAULT now())`)
     })().catch((error) => {
@@ -203,11 +206,12 @@ const contentKeyAllowed = (key: string) => {
 }
 
 // ───────────────────────────────────────────────────────────────────────
-// INVENTARIO Y LOTES (FIFO) — igual que en JB Tech Store (sin opciones).
+// INVENTARIO Y LOTES (FIFO) — igual que en JB Tech Store.
 // Cada compra ("Reponer") es un lote con su costo. Al vender, sale primero
-// del lote más viejo que todavía tenga unidades.
+// del lote más viejo que todavía tenga unidades. Si el producto tiene opciones,
+// cada una lleva sus propias unidades, sus lotes y su costo.
 // ───────────────────────────────────────────────────────────────────────
-type OrderItem = { id: number; name: string; price: number; quantity: number; cost?: number; reinvCost?: number; reinvQty?: number; guaranteeDays?: number }
+type OrderItem = { id: number; optionId?: number; name: string; price: number; quantity: number; cost?: number; reinvCost?: number; reinvQty?: number; guaranteeDays?: number }
 /** Días de retoque o de cambio: entero de 0 a 365 (0 = no tiene). */
 const cleanDays = (value: unknown) => Math.min(365, Math.max(0, Math.round(Number(value) || 0)))
 /** Los días solo se guardan en la línea del pedido si los hay. */
@@ -232,21 +236,42 @@ async function loadProduct(productId: number) {
 
 /** El "costo actual" del producto es el del próximo lote que se va a
  * vender. Si ya no quedan lotes con unidades, se deja como está. */
-async function syncCurrentCost(productId: number) {
+async function syncCurrentCost(productId: number, optionId = 0) {
   const [nextBatch] = await db.select({ unitCost: purchases.unitCost }).from(purchases)
-    .where(and(eq(purchases.productId, productId), gt(purchases.remainingQuantity, 0)))
+    .where(and(lotsOf(productId, optionId), gt(purchases.remainingQuantity, 0)))
     .orderBy(purchases.createdAt, purchases.id).limit(1)
-  if (nextBatch) await db.update(products).set({ cost: nextBatch.unitCost }).where(eq(products.id, productId))
+  if (nextBatch) await setCost(productId, optionId, nextBatch.unitCost)
+}
+
+const lotsOf = (productId: number, optionId: number) => and(eq(purchases.productId, productId), optionId ? eq(purchases.optionId, optionId) : undefined)
+
+/** Cambia un dato de una sola opción en la misma consulta, sin pisar lo que
+ * otra venta esté cambiando en las demás. */
+const optionsWith = (optionId: number, change: ReturnType<typeof sql>) => sql`(select coalesce(jsonb_agg(case when (o->>'id')::int = ${optionId}::int then o || ${change} else o end order by n), '[]'::jsonb) from jsonb_array_elements(${products.options}) with ordinality as t(o, n))`
+
+async function setCost(productId: number, optionId: number, cost: number) {
+  await db.update(products).set(optionId
+    // El costo del producto es el de su primera opción, igual que su precio.
+    ? { options: optionsWith(optionId, sql`jsonb_build_object('cost', ${cost}::int)`), cost: sql`case when (${products.options}->0->>'id')::int = ${optionId}::int then ${cost}::int else ${products.cost} end` }
+    : { cost }).where(eq(products.id, productId))
+}
+
+/** Suma o resta unidades: a la opción y al total del producto. */
+async function changeStock(productId: number, optionId: number, delta: number) {
+  await db.update(products).set({
+    stock: sql`greatest(0, ${products.stock} + ${delta}::int)`,
+    ...(optionId ? { options: optionsWith(optionId, sql`jsonb_build_object('stock', greatest(0, (o->>'stock')::int + ${delta}::int))`) } : {}),
+  }).where(eq(products.id, productId))
 }
 
 // Consume del lote más viejo primero. Si no hay suficientes unidades en
 // lotes (ej. existencias de antes de registrar compras), lo que falte usa
 // el costo actual del producto, como dinero del negocio.
-async function consumeFifoCost(product: typeof products.$inferSelect, quantity: number): Promise<TakenCost> {
+async function consumeFifoCost(product: typeof products.$inferSelect, option: Opcion | null, quantity: number): Promise<TakenCost> {
   let remaining = quantity
   const taken: TakenCost = { cost: 0, reinv: 0, reinvQty: 0 }
   const batches = await db.select().from(purchases)
-    .where(and(eq(purchases.productId, product.id), gt(purchases.remainingQuantity, 0)))
+    .where(and(lotsOf(product.id, option?.id ?? 0), gt(purchases.remainingQuantity, 0)))
     .orderBy(purchases.createdAt, purchases.id)
   for (const batch of batches) {
     if (remaining <= 0) break
@@ -256,17 +281,17 @@ async function consumeFifoCost(product: typeof products.$inferSelect, quantity: 
     remaining -= take
     await db.update(purchases).set({ remainingQuantity: batch.remainingQuantity - take }).where(eq(purchases.id, batch.id))
   }
-  if (remaining > 0) taken.cost += remaining * product.cost
-  await syncCurrentCost(product.id)
+  if (remaining > 0) taken.cost += remaining * (option ? option.cost ?? 0 : product.cost)
+  await syncCurrentCost(product.id, option?.id)
   return taken
 }
 
 /** Devuelve unidades a los lotes de los que salieron (el reverso de
  * consumeFifoCost): primero al lote más nuevo que ya se había empezado a
  * vender. Las `reinvQty` vuelven a lotes del dinero para reinvertir. */
-async function returnToFifo(productId: number, quantity: number, reinvQty = 0) {
+async function returnToFifo(productId: number, optionId: number, quantity: number, reinvQty = 0) {
   const batches = await db.select().from(purchases)
-    .where(and(eq(purchases.productId, productId), lt(purchases.remainingQuantity, purchases.quantity)))
+    .where(and(lotsOf(productId, optionId), lt(purchases.remainingQuantity, purchases.quantity)))
     .orderBy(desc(purchases.createdAt), desc(purchases.id))
   const put = new Map<number, number>()
   const fill = (list: typeof batches, amount: number) => {
@@ -291,24 +316,29 @@ async function returnToFifo(productId: number, quantity: number, reinvQty = 0) {
 }
 
 /** Saca unidades del inventario (FIFO) y devuelve lo que costaron. */
-async function takeStock(productId: number, quantity: number, label: string): Promise<TakenCost> {
+async function takeStock(productId: number, optionId: number | undefined, quantity: number, label: string): Promise<TakenCost> {
   if (quantity <= 0) return { cost: 0, reinv: 0, reinvQty: 0 }
   const product = await loadProduct(productId)
   if (!product || product.kind !== 'producto') throw new Error(`El producto ${label} ya no existe.`)
-  if (product.stock < quantity) throw new Error(`No hay suficientes unidades de ${product.name} (quedan ${product.stock}).`)
-  const taken = await consumeFifoCost(product, quantity)
-  await db.update(products).set({ stock: sql`greatest(0, ${products.stock} - ${quantity})` }).where(eq(products.id, productId))
+  const option = opcionDe(product.options, optionId)
+  if (option === undefined) throw new Error(`${label} ya no existe.`)
+  const stock = option ? option.stock : product.stock
+  if (stock < quantity) throw new Error(`No hay suficientes unidades de ${nombreConOpcion(product.name, option?.name)} (quedan ${stock}).`)
+  const taken = await consumeFifoCost(product, option, quantity)
+  await changeStock(productId, option?.id ?? 0, -quantity)
   return taken
 }
 
 /** Devuelve unidades al inventario y a sus lotes. */
-async function returnStock(productId: number, quantity: number, reinvQty = 0) {
+async function returnStock(productId: number, optionId: number | undefined, quantity: number, reinvQty = 0) {
   if (quantity <= 0) return
   const product = await loadProduct(productId)
   if (!product || product.kind !== 'producto') return // se borró definitivamente: no hay a dónde devolver
-  await returnToFifo(productId, quantity, reinvQty)
-  await db.update(products).set({ stock: sql`${products.stock} + ${quantity}` }).where(eq(products.id, productId))
-  await syncCurrentCost(productId)
+  const option = opcionDe(product.options, optionId)
+  if (option === undefined) return // esa opción se quitó: tampoco
+  await returnToFifo(productId, option?.id ?? 0, quantity, reinvQty)
+  await changeStock(productId, option?.id ?? 0, quantity)
+  await syncCurrentCost(productId, option?.id)
 }
 
 /** Saca del inventario todas las líneas; si una falla, devuelve las que ya
@@ -316,16 +346,16 @@ async function returnStock(productId: number, quantity: number, reinvQty = 0) {
 async function takeLines(lines: OrderItem[]): Promise<OrderItem[]> {
   const done: OrderItem[] = []
   try {
-    for (const line of lines) done.push(withCost(line, await takeStock(line.id, line.quantity, line.name)))
+    for (const line of lines) done.push(withCost(line, await takeStock(line.id, line.optionId, line.quantity, line.name)))
     return done
   } catch (error) {
-    for (const line of done) await returnStock(line.id, line.quantity, line.reinvQty ?? 0)
+    for (const line of done) await returnStock(line.id, line.optionId, line.quantity, line.reinvQty ?? 0)
     throw error
   }
 }
 
 async function returnLines(lines: OrderItem[]) {
-  for (const line of lines) await returnStock(line.id, line.quantity, line.reinvQty ?? 0)
+  for (const line of lines) await returnStock(line.id, line.optionId, line.quantity, line.reinvQty ?? 0)
 }
 
 // Mantiene el "Pago" del pedido/cita igual que su factura: si la factura
@@ -378,7 +408,7 @@ async function cleanupExpired() {
     const expiredProducts = await db.select().from(products).where(and(isNotNull(products.deletedAt), lt(products.deletedAt, cutoff)))
     for (const product of expiredProducts) {
       await db.delete(products).where(eq(products.id, product.id))
-      for (const url of [product.image, ...(product.images ?? [])]) if (url) await trashImage(url, 'Producto eliminado definitivamente tras 30 días en papelera')
+      for (const url of photosOf(product)) await trashImage(url, 'Producto eliminado definitivamente tras 30 días en papelera')
     }
   } catch { /* se reintenta en el próximo acceso al panel */ }
 
@@ -492,7 +522,14 @@ export const getStorefront = createServerFn({ method: 'GET' }).handler(async () 
   // La tienda pública nunca recibe el costo (lo que pagó la dueña). Sin
   // «retoque» en el plan, tampoco los días de retoque o de cambio.
   const conRetoque = puede(currentPlan().plan, 'retoque')
-  const publicProducts = productRows.map(({ cost: _cost, ...product }) => (conRetoque ? product : { ...product, guaranteeDays: 0 }))
+  // Sin «opciones» en el plan sale solo la primera (su precio es el del producto).
+  const conOpciones = puede(currentPlan().plan, 'opciones')
+  const publicProducts = productRows.map(({ cost: _cost, options, ...product }) => ({
+    ...product,
+    guaranteeDays: conRetoque ? product.guaranteeDays : 0,
+    originalPrice: options.length ? 0 : product.originalPrice,
+    options: conOpciones ? options.map(({ cost: _optionCost, ...option }) => option) : [],
+  }))
   return { products: publicProducts, content: Object.fromEntries(publicContent.map((item) => [item.key, item.value])), ...currentPlan() }
 })
 
@@ -505,22 +542,27 @@ export const createOrder = createServerFn({ method: 'POST' })
     if (!data.name || !data.phone || !Array.isArray(data.items) || !data.items.length) throw new Error('Completa todos los datos del pedido.')
     // Junta líneas repetidas y rechaza cantidades raras (0, negativas o
     // con decimales), que antes podían dar un total negativo.
-    const wanted = new Map<number, number>()
+    const wanted = new Map<string, { productId: number; optionId: number; quantity: number }>()
     for (const item of data.items) {
       const quantity = Number(item.quantity)
       const productId = Number(item.productId)
       if (!Number.isInteger(productId) || productId < 1) throw new Error('Uno de los productos de tu bolsa ya no está disponible. Revisa tu bolsa.')
       if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) throw new Error(`Revisa la cantidad de ${clean(item.name, 80)}.`)
-      wanted.set(productId, (wanted.get(productId) ?? 0) + quantity)
+      const optionId = Math.max(0, Math.trunc(Number(item.optionId)) || 0)
+      const key = claveDe(productId, optionId)
+      wanted.set(key, { productId, optionId, quantity: (wanted.get(key)?.quantity ?? 0) + quantity })
     }
-    const productRows = await db.select().from(products).where(and(inArray(products.id, [...wanted.keys()]), isNull(products.deletedAt), eq(products.active, true)))
-    const calculated = [...wanted.entries()].map(([productId, quantity]) => {
-      const product = productRows.find((row) => row.id === productId)
+    const productRows = await db.select().from(products).where(and(inArray(products.id, [...wanted.values()].map((item) => item.productId)), isNull(products.deletedAt), eq(products.active, true)))
+    const calculated = [...wanted.values()].map(({ productId, optionId, quantity }) => {
+      const row = productRows.find((item) => item.id === productId)
+      const option = opcionDe(row?.options, optionId)
+      if (row?.options.length && !optionId) throw new Error(`${row.name} ahora tiene varias opciones. Quítalo de tu bolsa y escoge cuál quieres.`)
+      const product = row && option !== undefined && (option || !optionId) ? { ...row, name: nombreConOpcion(row.name, option?.name), price: option?.price ?? row.price, stock: option?.stock ?? row.stock } : null
       if (!product || product.kind !== 'producto') throw new Error('Uno de los productos de tu bolsa ya no está disponible. Revisa tu bolsa.')
       // Sin precio («Precio a consultar») no se pide por la web: se pregunta por WhatsApp.
       if (product.price <= 0) throw new Error(`${product.name} no tiene precio todavía. Pregúntanos por WhatsApp.`)
       if (product.stock < quantity) throw new Error(product.stock > 0 ? `Solo quedan ${product.stock} de ${product.name}.` : `${product.name} se agotó.`)
-      return { id: product.id, name: product.name, price: product.price, quantity, ...withDays(puede(currentPlan().plan, 'retoque') ? product.guaranteeDays : 0) }
+      return { id: product.id, ...(option ? { optionId: option.id } : {}), name: product.name, price: product.price, quantity, ...withDays(puede(currentPlan().plan, 'retoque') ? product.guaranteeDays : 0) }
     })
     const total = calculated.reduce((sum, item) => sum + item.price * item.quantity, 0)
     const customer = await findOrCreateCustomer(data)
@@ -656,8 +698,8 @@ export const getMyHistory = createServerFn({ method: 'POST' })
     const myAppointments = appointmentRows.filter((row) => row.accessToken && data.appointments.some((key) => key.number === row.appointmentNumber && key.token === row.accessToken))
     const [orderInvoices, appointmentInvoices] = await Promise.all([invoicesFor('pedido', myOrders.map((row) => row.id)), invoicesFor('cita', myAppointments.map((row) => row.id))])
     const ids = [...new Set([...myOrders.flatMap((row) => row.items.map((item) => item.id)), ...myAppointments.map((row) => row.serviceId ?? 0)])].filter(Boolean)
-    const productRows = ids.length ? await db.select({ id: products.id, image: products.image }).from(products).where(inArray(products.id, ids)) : []
-    const imageOf = (id: number | null) => productRows.find((row) => row.id === id)?.image ?? ''
+    const productRows = ids.length ? await db.select({ id: products.id, image: products.image, options: products.options }).from(products).where(inArray(products.id, ids)) : []
+    const imageOf = (id: number | null, optionId?: number) => { const row = productRows.find((item) => item.id === id); return (optionId && opcionDe(row?.options, optionId)?.image) || row?.image || '' }
     const paidOn = (list: Array<{ sourceId: number; paid: number }>, id: number) => list.filter((row) => row.sourceId === id).reduce((sum, row) => sum + row.paid, 0)
     return {
       // Al cliente nunca se le manda el costo.
@@ -668,7 +710,7 @@ export const getMyHistory = createServerFn({ method: 'POST' })
         paymentStatus: row.paymentStatus,
         total: row.total,
         canChange: row.status === 'Pendiente' && row.paymentStatus === 'Pendiente' && paidOn(orderInvoices, row.id) === 0,
-        items: row.items.map((item) => ({ productId: item.id, name: item.name, price: item.price, quantity: item.quantity, image: imageOf(item.id), guaranteeDays: item.guaranteeDays ?? 0 })),
+        items: row.items.map((item) => ({ productId: item.id, optionId: item.optionId, name: item.name, price: item.price, quantity: item.quantity, image: imageOf(item.id, item.optionId), guaranteeDays: item.guaranteeDays ?? 0 })),
       })),
       appointments: myAppointments.sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`)).map((row) => ({
         number: row.appointmentNumber,
@@ -708,7 +750,7 @@ export const cancelMyOrder = createServerFn({ method: 'POST' })
     await returnLines(order.items as OrderItem[])
     if (invoice && invoice.status !== 'Cancelada' && invoice.paid === 0) await db.update(invoices).set({ status: 'Cancelada' }).where(eq(invoices.id, invoice.id))
     try { await notifyAdmins({ title: '↩️ Pedido cancelado por la clienta', body: `${order.customerName} canceló el pedido ${order.orderNumber} (${formatMoney(order.total)}) desde la web. Sus unidades volvieron al inventario.`.slice(0, 220), url: '/admin?tab=pedidos', tag: `${order.orderNumber}-cancelado` }) } catch { /* sin aviso */ }
-    return { items: order.items.map((item) => ({ productId: item.id, name: item.name, quantity: item.quantity })) }
+    return { items: order.items.map((item) => ({ productId: item.id, optionId: item.optionId, name: item.name, quantity: item.quantity })) }
   })
 
 /** Hora de RD para las notas que deja la clienta. */
@@ -800,7 +842,7 @@ export const getAdminData = createServerFn({ method: 'GET' }).handler(async () =
   return {
     plan,
     demo,
-    products: productRows,
+    products: puede(plan, 'opciones') ? productRows : productRows.map((row) => ({ ...row, options: [] })),
     orders: orderRows,
     appointments: appointmentRows,
     customers: customerRows,
@@ -823,8 +865,40 @@ export const getAdminData = createServerFn({ method: 'GET' }).handler(async () =
 // ───────────────────────────────────────────────────────────────────────
 // ADMIN — productos y servicios
 // ───────────────────────────────────────────────────────────────────────
+/** Las opciones que quedan guardadas, ya revisadas. */
+function optionsToSave(data: { kind: string; options?: Opcion[] }, current: typeof products.$inferSelect | undefined, price: number): Opcion[] {
+  const before = current?.options ?? []
+  const plan = currentPlan().plan
+  // Sin «opciones» en el plan solo se edita el precio de la primera; las demás se conservan.
+  if (!puede(plan, 'opciones') || (!Array.isArray(data.options) && data.kind === 'producto')) return before.map((option, index) => (index ? option : { ...option, price }))
+  if (data.kind !== 'producto' || !data.options?.length) return []
+  if (data.options.length < MIN_OPCIONES) throw new Error('Agrega al menos dos opciones, o quítalas todas.')
+  if (data.options.length > MAX_OPCIONES) throw new Error(`Cada producto puede tener hasta ${MAX_OPCIONES} opciones.`)
+  const heir = heirOf(data.options)
+  const names = new Set<string>()
+  return data.options.map((raw, index) => {
+    const name = clean(raw.name, 60)
+    if (!name) throw new Error(`Escribe el nombre de la opción ${index + 1}.`)
+    if (names.has(name.toLowerCase())) throw new Error(`Hay dos opciones que se llaman «${name}».`)
+    names.add(name.toLowerCase())
+    const optionPrice = Math.round(Number(raw.price))
+    if (!(optionPrice > 0)) throw new Error(`Ponle precio a «${name}».`)
+    const saved = before.find((option) => option.id === Number(raw.id))
+    const inherits = !before.length && Boolean(current) && index === heir
+    // Con lotes, una opción nueva empieza en 0 y se suma con «Reponer».
+    const stock = saved || inherits || !puede(plan, 'lotes') ? Math.max(0, Math.floor(Number(raw.stock) || 0)) : 0
+    return { id: saved?.id ?? newOptionId(), name, price: optionPrice, stock, image: clean(raw.image, 1000), cost: saved?.cost ?? (inherits ? current!.cost : 0) }
+  })
+}
+/** Al estrenar opciones, la que se queda con las unidades y las compras que ya
+ * tenía el producto (el panel la manda con id 0). */
+const heirOf = (options: Opcion[]) => Math.max(0, options.findIndex((option) => Number(option.id) === 0))
+/** Un número que no se repite: un pedido viejo nunca apunta a otra opción. */
+const newOptionId = () => (crypto.getRandomValues(new Uint32Array(1))[0] >>> 1) || 1
+const photosOf = (product: typeof products.$inferSelect) => [...new Set([product.image, ...(product.images ?? []), ...(product.options ?? []).map((option) => option.image)].filter(Boolean))]
+
 export const saveProduct = createServerFn({ method: 'POST' })
-  .inputValidator((data: { id?: number; kind: string; name: string; category: string; description: string; price: number; originalPrice?: number; stock: number; durationMinutes: number; image: string; images?: string[]; featured: boolean; active: boolean; guaranteeDays?: number }) => data)
+  .inputValidator((data: { id?: number; kind: string; name: string; category: string; description: string; price: number; originalPrice?: number; stock: number; durationMinutes: number; image: string; images?: string[]; options?: Opcion[]; featured: boolean; active: boolean; guaranteeDays?: number }) => data)
   .handler(async ({ data }) => {
     await requireAdmin()
     if (!clean(data.name)) throw new Error('Escribe el nombre del artículo.')
@@ -840,19 +914,37 @@ export const saveProduct = createServerFn({ method: 'POST' })
     const values = { images, kind: data.kind, name: clean(data.name, 160), category: clean(data.category, 80) || 'General', description: clean(data.description, 2000), price: Math.round(Number(data.price)), originalPrice: Math.max(0, Math.round(Number(data.originalPrice) || 0)), stock: data.id || (puede(currentPlan().plan, 'existencia') && !puede(currentPlan().plan, 'lotes')) ? Math.floor(Number(data.stock) || 0) : 0, durationMinutes: Math.max(0, Math.floor(Number(data.durationMinutes) || 0)), image: clean(data.image, 1000), featured: data.featured, active: data.active }
     // Sin «retoque» en el plan, los días que ya tenga el artículo se conservan.
     const conRetoque = puede(currentPlan().plan, 'retoque')
+    const [current] = data.id ? await db.select().from(products).where(eq(products.id, data.id)).limit(1) : []
+    const options = optionsToSave(data, current, values.price)
+    // Con opciones, el producto lleva el precio y el costo de la primera y la suma de las unidades.
+    const summary = options.length ? { options, price: options[0].price, cost: options[0].cost ?? 0, stock: options.reduce((sum, option) => sum + option.stock, 0) } : { options }
     if (data.id) {
-      const [current] = await db.select().from(products).where(eq(products.id, data.id)).limit(1)
+      const removed = (current?.options ?? []).filter((option) => !options.some((kept) => kept.id === option.id))
+      // Las unidades que todavía no se han vendido no se pueden quedar sin opción.
+      if (removed.length > (options.length ? 0 : 1)) {
+        const lots = await db.select({ optionId: purchases.optionId, units: sql<number>`sum(${purchases.remainingQuantity})::int` }).from(purchases)
+          .where(and(eq(purchases.productId, data.id), inArray(purchases.optionId, removed.map((option) => option.id)), gt(purchases.remainingQuantity, 0))).groupBy(purchases.optionId)
+        const left = lots[options.length ? 0 : 1]
+        if (left) throw new Error(`«${removed.find((option) => option.id === left.optionId)?.name}» todavía tiene ${left.units} sin vender. Para quitarla, borra antes esa compra en «Ver sus compras».`)
+      }
       const guaranteeDays = conRetoque && data.guaranteeDays !== undefined ? cleanDays(data.guaranteeDays) : current?.guaranteeDays ?? 0
       // Las fotos que ya no se usan (ni como principal ni en la galería) van
       // a la papelera de imágenes.
-      const kept = new Set([mainImage, ...images])
-      for (const url of [current?.image, ...(current?.images ?? [])]) {
-        if (url && !kept.has(url)) await trashImage(url, 'Imagen reemplazada desde el panel de administración')
+      const kept = new Set([mainImage, ...images, ...options.map((option) => option.image)])
+      for (const url of current ? photosOf(current) : []) {
+        if (!kept.has(url)) await trashImage(url, 'Imagen reemplazada desde el panel de administración')
       }
-      await db.update(products).set({ ...values, guaranteeDays }).where(eq(products.id, data.id))
+      await db.update(products).set({ ...values, ...summary, guaranteeDays }).where(eq(products.id, data.id))
+      // Al estrenar opciones, lo que ya había pasa a la primera. Al quitarlas
+      // todas, las compras vuelven a ser del producto.
+      if (options.length && !current?.options.length) await db.update(purchases).set({ optionId: options[heirOf(data.options ?? [])].id }).where(eq(purchases.productId, data.id))
+      if (!options.length && current?.options.length) {
+        await db.update(purchases).set({ optionId: 0 }).where(eq(purchases.productId, data.id))
+        await syncCurrentCost(data.id)
+      }
       return data.id
     }
-    const [created] = await db.insert(products).values({ ...values, guaranteeDays: conRetoque ? cleanDays(data.guaranteeDays) : 0 }).returning({ id: products.id })
+    const [created] = await db.insert(products).values({ ...values, ...summary, guaranteeDays: conRetoque ? cleanDays(data.guaranteeDays) : 0 }).returning({ id: products.id })
     return created.id
   })
 
@@ -882,7 +974,7 @@ export const purgeProduct = createServerFn({ method: 'POST' }).inputValidator((i
   requirePlan('papelera')
   const [product] = await db.select().from(products).where(eq(products.id, data)).limit(1)
   await db.delete(products).where(eq(products.id, data))
-  for (const url of [product?.image, ...(product?.images ?? [])]) if (url) await trashImage(url, 'Producto eliminado definitivamente desde la papelera')
+  for (const url of product ? photosOf(product) : []) await trashImage(url, 'Producto eliminado definitivamente desde la papelera')
   return true
 })
 
@@ -1257,21 +1349,24 @@ export const sendTestPush = createServerFn({ method: 'POST' }).inputValidator((e
 // Registra una compra: suma las unidades y crea un lote con su costo. Las
 // ventas sacan primero del lote más viejo. `fund` = con qué dinero se pagó.
 export const recordPurchase = createServerFn({ method: 'POST' })
-  .inputValidator((data: { productId: number; quantity: number; unitCost: number; fund?: string; notes?: string }) => data)
+  .inputValidator((data: { productId: number; optionId?: number; quantity: number; unitCost: number; fund?: string; notes?: string }) => data)
   .handler(async ({ data }) => {
     await requireAdmin()
     requirePlan('lotes')
     const fund: Fund = FUNDS.includes(data.fund as Fund) ? (data.fund as Fund) : 'capital'
     const product = await loadProduct(Number(data.productId))
     if (!product || product.kind !== 'producto') throw new Error('Elige un producto (los servicios no llevan existencias).')
+    const option = opcionDe(product.options, Number(data.optionId) || 0)
+    if (option === undefined || (option && !data.optionId)) throw new Error(`Escoge cuál opción de ${product.name} compraste.`)
     const quantity = Math.round(Number(data.quantity))
     const unitCost = Math.round(Number(data.unitCost))
     if (!Number.isFinite(quantity) || quantity < 1) throw new Error('Pon cuántas unidades compraste (al menos 1).')
     if (!Number.isFinite(unitCost) || unitCost < 0) throw new Error('El costo no es válido.')
     // El lote nuevo solo pasa a ser "el costo actual" si ya no quedaba
     // existencia vieja (es el próximo que se va a vender).
-    await db.update(products).set({ stock: product.stock + quantity, cost: product.stock <= 0 ? unitCost : product.cost }).where(eq(products.id, product.id))
-    await db.insert(purchases).values({ productId: product.id, productName: product.name, fund, quantity, unitCost, totalCost: quantity * unitCost, remainingQuantity: quantity, notes: clean(data.notes, 300) })
+    if ((option ? option.stock : product.stock) <= 0) await setCost(product.id, option?.id ?? 0, unitCost)
+    await changeStock(product.id, option?.id ?? 0, quantity)
+    await db.insert(purchases).values({ productId: product.id, optionId: option?.id ?? 0, productName: nombreConOpcion(product.name, option?.name), fund, quantity, unitCost, totalCost: quantity * unitCost, remainingQuantity: quantity, notes: clean(data.notes, 300) })
     return { total: quantity * unitCost, fund }
   })
 
@@ -1289,8 +1384,8 @@ export const deletePurchase = createServerFn({ method: 'POST' }).inputValidator(
   } else {
     await db.delete(purchases).where(eq(purchases.id, data))
   }
-  await db.update(products).set({ stock: sql`greatest(0, ${products.stock} - ${purchase.remainingQuantity})` }).where(eq(products.id, purchase.productId))
-  await syncCurrentCost(purchase.productId)
+  await changeStock(purchase.productId, purchase.optionId, -purchase.remainingQuantity)
+  await syncCurrentCost(purchase.productId, purchase.optionId)
   return true
 })
 
@@ -1298,7 +1393,7 @@ export const deletePurchase = createServerFn({ method: 'POST' }).inputValidator(
 // inventario por lotes, crea el pedido (ya entregado) con su factura y, si
 // ya pagaron, el abono. Cuenta en Finanzas igual que un pedido de la tienda.
 export const recordManualSale = createServerFn({ method: 'POST' })
-  .inputValidator((data: { customerName?: string; phone?: string; notes?: string; paid: boolean; items: Array<{ productId: number; quantity: number; price: number }> }) => data)
+  .inputValidator((data: { customerName?: string; phone?: string; notes?: string; paid: boolean; items: Array<{ productId: number; optionId?: number; quantity: number; price: number }> }) => data)
   .handler(async ({ data }) => {
     await requireAdmin()
     requirePlan('ventaFuera')
@@ -1311,11 +1406,14 @@ export const recordManualSale = createServerFn({ method: 'POST' })
       if (!Number.isInteger(productId) || productId < 1) throw new Error('Elige el producto de cada línea.')
       if (!Number.isFinite(quantity) || quantity < 1) throw new Error('La cantidad debe ser 1 o más.')
       if (!Number.isFinite(price) || price < 0) throw new Error('El precio no es válido.')
-      const product = await loadProduct(productId)
-      if (!product || product.kind !== 'producto') throw new Error('Uno de los productos ya no existe.')
-      const already = lines.filter((line) => line.id === productId).reduce((sum, line) => sum + line.quantity, 0)
+      const row = await loadProduct(productId)
+      if (!row || row.kind !== 'producto') throw new Error('Uno de los productos ya no existe.')
+      const option = opcionDe(row.options, Number(raw.optionId) || 0)
+      if (option === undefined || (option && !raw.optionId)) throw new Error(`Escoge cuál opción de ${row.name} vendiste.`)
+      const product = option ? { ...row, name: nombreConOpcion(row.name, option.name), stock: option.stock } : row
+      const already = lines.filter((line) => line.id === productId && (line.optionId ?? 0) === (option?.id ?? 0)).reduce((sum, line) => sum + line.quantity, 0)
       if (product.stock < already + quantity) throw new Error(`No hay suficientes unidades de ${product.name} (quedan ${product.stock}). Si tienes más, regístralas primero con «Reponer».`)
-      lines.push({ id: product.id, name: product.name, price, quantity, ...withDays(puede(currentPlan().plan, 'retoque') ? product.guaranteeDays : 0) })
+      lines.push({ id: product.id, ...(option ? { optionId: option.id } : {}), name: product.name, price, quantity, ...withDays(puede(currentPlan().plan, 'retoque') ? product.guaranteeDays : 0) })
     }
     const items = await takeLines(lines)
     const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0)

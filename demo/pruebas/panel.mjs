@@ -25,7 +25,7 @@ const boton = (nombre, donde = p) => donde.getByRole('button', { name: nombre, e
 const crear = async (corto, largo, pantalla = 'resumen') => {
   await entrar(p, pantalla)
   if (conBarra) { await p.locator('.panel-crear').click(); await p.locator('.crear').getByRole('button', { name: corto, exact: true }).click() }
-  else if (corto === 'Gasto') { await entrar(p, 'finanzas'); await boton('Gasto').click() }
+  else if (corto === 'Gasto') { await entrar(p, 'finanzas'); await boton('Registrar gasto').click() }
   else await p.locator('.rapidas').getByRole('button', { name: largo }).click()
   await ventana().waitFor()
 }
@@ -73,7 +73,7 @@ await paso('confirmar la cita y marcarla pagada (con su abono)', async () => {
   await entrar(p, 'citas'); await buscar(clienta)
   await filaCita().locator('select').nth(0).selectOption('Confirmada'); await aviso('Ahora está: confirmada')
   await filaCita().locator('select').nth(1).selectOption('Pagado'); await ventana().getByText(/Te pagaron/).waitFor(); await boton('Sí, marcar pagado').click(); await aviso('Pago: pagado')
-  await filaCita().getByText('Factura pagada').waitFor()
+  await p.waitForFunction(() => !document.querySelector('.fila.fila-cita .nota-factura')); exigir(await filaCita().locator('select').nth(1).inputValue() === 'Pagado', 'no quedó pagada')
 })
 await paso('ver la cita, su factura y el enlace de WhatsApp', async () => {
   await filaCita().locator('.fila-abrir').click(); const v = ventana(); await v.locator('.factura').waitFor()
@@ -96,9 +96,9 @@ const unidades = async (nombre) => { await entrar(p, 'catalogo'); await p.locato
 await paso('registrar una venta con dos productos, sin pagar', async () => {
   const antes = await unidades('Bálsamo labial')
   await crear('Venta', 'Registrar venta'); const v = ventana()
-  const opcion = async (texto) => v.locator('select option', { hasText: texto }).first().getAttribute('value')
-  await v.locator('.linea select').first().selectOption(await opcion('Bálsamo labial')); await v.getByLabel('Cantidad').first().fill('2')
-  await boton('Agregar otro producto', v).click(); await v.locator('.linea select').nth(1).selectOption(await opcion('Jabón de avena'))
+  const escoger = async (n, texto) => { const l = v.locator('.linea').nth(n); await l.getByRole('combobox').fill(texto); await l.getByRole('option').first().click(); await l.locator('.elegido', { hasText: texto }).waitFor() }
+  await v.locator('.capa-pie .btn-1').click(); await v.getByText('Escoge el producto').waitFor(); await escoger(0, 'Bálsamo labial'); await v.getByRole('button', { name: 'Agregar uno' }).click(); exigir(await v.getByLabel('Cantidad').inputValue() === '2', 'la cantidad no subió')
+  await boton('Agregar otro producto', v).click(); await escoger(1, 'Jabón de avena')
   await v.getByText('No, queda pendiente').click(); await v.getByLabel(/Nombre de la clienta/).fill(clienta)
   await v.locator('.capa-pie .btn-1').click(); await aviso('Venta'); await sinVentanas()
   exigir(await unidades('Bálsamo labial') !== antes, `la existencia no bajó (${antes})`)
@@ -125,13 +125,40 @@ await paso('crear un producto con foto y registrar su compra', async () => {
 })
 await paso('editar el precio y esconderlo de la tienda', async () => {
   const fila = p.locator('.fila.fila-articulo').first(); await fila.getByRole('button', { name: /Editar/ }).click(); await ventana().getByLabel(/^Precio/).first().fill('300'); await boton('Guardar cambios', ventana()).click(); await aviso('Cambios'); await sinVentanas()
-  await fila.getByText('RD$300.00').waitFor(); await fila.getByRole('switch').click(); await aviso('Ya no se ve en la tienda')
+  await fila.getByText('RD$300').waitFor(); await fila.getByRole('switch').click(); await aviso('Ya no se ve en la tienda')
   const t = await ctx.newPage(); await t.goto(BASE, { waitUntil: 'networkidle' }); exigir(!(await t.locator('body').innerText()).includes(producto), 'sigue en la tienda'); await t.close()
   await fila.getByRole('switch').click(); await aviso('Ya se ve en la tienda')
 })
 await paso('borrar el producto y borrarlo para siempre', async () => {
   await menu(p.locator('.fila.fila-articulo').first(), /papelera/); await boton('Enviar a la papelera', ventana()).click(); await aviso('Enviado a la papelera'); await entrar(p, 'papelera')
   await boton('Borrar ya', p.locator('.fila.fila-papelera', { hasText: producto })).click(); await boton('Borrar para siempre', ventana()).click(); await aviso('Borrado para siempre')
+})
+const conOpciones = `Aceite de prueba ${sello}`
+const filaOpc = () => p.locator('.fila.fila-articulo', { hasText: conOpciones }).first()
+await paso('un producto normal pasa a tener opciones sin perder lo que tenía', async () => {
+  const sharp = createRequire(import.meta.url)('sharp'); const foto = (color) => sharp({ create: { width: 900, height: 900, channels: 3, background: color } }).jpeg().toBuffer()
+  await crear('Producto', 'Nuevo producto'); let v = ventana()
+  await v.getByLabel('Nombre', { exact: true }).fill(conOpciones); await v.getByRole('button', { name: 'Cuerpo' }).click(); await v.getByLabel('Descripción').fill('Solo para probar.'); await v.getByLabel(/^Precio/).first().fill('400')
+  await boton('Crear producto', v).click(); const c = p.getByRole('dialog', { name: 'Registrar compra' }); await c.waitFor(); await c.getByLabel('Cuántas compraste').fill('5'); await c.getByLabel('Costo de cada una').fill('150'); await c.locator('.capa-pie .btn-1').click(); await aviso(/Compra/); await sinVentanas(); await unidades(conOpciones)
+  await boton('Editar', filaOpc()).click(); v = ventana(); await v.getByRole('button', { name: /Agregar opciones/ }).click(); const o = (n) => v.locator('.editor-opciones li').nth(n)
+  exigir(await o(0).getByLabel('Precio').inputValue() === '400' && await o(0).getByLabel('Unidades').inputValue() === '5', 'la primera no heredó lo que había')
+  await o(0).getByRole('textbox', { name: 'Opción 1' }).fill('100 ml'); await o(1).getByRole('textbox', { name: 'Opción 2' }).fill('200 ml'); await o(1).getByLabel('Precio').fill('700')
+  for (const [n, color] of [[0, '#c9a26a'], [1, '#85532f']]) { await o(n).locator('input[type=file]').setInputFiles({ name: `o${n}.jpg`, mimeType: 'image/jpeg', buffer: await foto(color) }); await o(n).getByRole('button', { name: /Quitar la foto/ }).waitFor() }
+  await boton('Guardar cambios', v).click(); await aviso('Cambios'); await sinVentanas(); exigir(/RD\$400/.test(await filaOpc().locator('.fila-precio').innerText()), await filaOpc().innerText()); exigir(/5 unidades/.test(await filaOpc().innerText()) && /200 ml: agotada/.test(await filaOpc().innerText()), await filaOpc().innerText())
+})
+await paso('comprar y vender una opción solo mueve las unidades de esa', async () => {
+  await boton('Reponer', filaOpc()).click(); let v = ventana(); await v.getByText('Escoge cuál opción').waitFor(); exigir(await v.getByRole('option').count() === 2, 'no salen sus dos opciones'); await v.getByRole('option', { name: /200 ml/ }).click(); await v.getByLabel('Cuántas compraste').fill('6'); await v.getByLabel('Costo de cada una').fill('300'); await v.locator('.capa-pie .btn-1').click(); await aviso(/Compra/); await sinVentanas()
+  await crear('Venta', 'Registrar venta'); v = ventana(); await v.locator('.linea').first().getByRole('combobox').fill(`${sello}: 200`); await v.getByRole('option').first().click(); exigir(await v.getByLabel('Precio de cada una').inputValue() === '700', 'no puso el precio de la opción'); await v.getByRole('button', { name: 'Agregar uno' }).click(); await v.locator('.capa-pie .btn-1').click(); await aviso('Venta'); await sinVentanas()
+  await unidades(conOpciones); await boton('Editar', filaOpc()).click(); v = ventana(); const quedan = await v.locator('.editor-opciones').getByLabel('Unidades').evaluateAll((l) => l.map((e) => e.value)); exigir(quedan.join() === '5,4', `quedaron ${quedan}`)
+  await v.getByRole('button', { name: 'Quitar 200 ml' }).click(); await v.getByText(/le quedan 4 sin vender/).waitFor()
+  await v.getByRole('textbox', { name: 'Opción 2' }).fill('250 ml'); await v.getByRole('button', { name: 'Subir 250 ml' }).click(); await boton('Guardar cambios', v).click(); await aviso('Cambios'); await sinVentanas()
+  const t = await ctx.newPage(); await t.goto(BASE, { waitUntil: 'networkidle' }); const tarjeta = t.locator('.producto', { hasText: conOpciones }); if (!await tarjeta.count()) await t.getByRole('button', { name: /Ver .*más/ }).first().click().catch(() => {})
+  exigir(await tarjeta.locator('.producto-muestras button').count() === 2, 'no salen las dos en la tienda'); await tarjeta.locator('.producto-muestras button').first().click(); exigir(/RD\$700/.test(await tarjeta.innerText()) && /250 ml/.test(await tarjeta.innerText()), 'la primera no es la de 250 ml'); await t.close()
+  await menu(filaOpc(), /compras/); v = ventana(); exigir(await v.locator('.fila-lote').count() === 2, 'no están sus dos compras'); await p.keyboard.press('Escape'); await sinVentanas()
+})
+await paso('borrar el producto con opciones', async () => {
+  await menu(filaOpc(), /papelera/); await boton('Enviar a la papelera', ventana()).click(); await aviso('Enviado a la papelera'); await entrar(p, 'papelera')
+  await boton('Borrar ya', p.locator('.fila.fila-papelera', { hasText: conOpciones })).click(); await boton('Borrar para siempre', ventana()).click(); await aviso('Borrado para siempre')
 })
 await paso('registrar un gasto y borrarlo', async () => {
   await crear('Gasto'); const v = ventana(); await v.getByLabel('En qué se gastó').fill(`Empaques ${sello}`); await v.getByLabel('Monto').fill('150'); await v.locator('.capa-pie .btn-1').click(); await aviso('Gasto'); await sinVentanas()

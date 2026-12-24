@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { Ban, CalendarPlus, Check, Download, MapPin, Pencil, Share2, ShoppingBag, Sparkles, Trash2, Wallet } from 'lucide-react'
 import { Capa, CapaCabeza, Girando, WhatsApp } from '../ui'
-import { conceptoClaro, APPOINTMENT_STATUSES, ORDER_STATUSES, PAYMENT_STATUSES, cuantos, daysText, diaLargo, dinero, mensajeCita, mensajePedido, niceDate, niceTime, nombreFactura, perkUntil, saldoDe, shortDate, telefono, useUltimo, usePanel, waLink, type Appointment, type Customer, type Invoice, type Order, type Product } from './comun'
+import { conceptoClaro, APPOINTMENT_STATUSES, ORDER_STATUSES, PAYMENT_STATUSES, cuantos, daysText, diaLargo, dinero, mensajeCita, mensajePedido, niceDate, niceTime, nombreFactura, nombrePago, perkUntil, saldoDe, shortDate, telefono, useUltimo, usePanel, waLink, type Appointment, type Customer, type Invoice, type Order, type Product } from './comun'
 import { BotonesDoc, Estado, EstadoFactura, Pagado, SelectEstado, useDocumento } from './piezas'
 import { PASO_PEDIDO } from './Pedidos'
 import { pasoCita } from './Citas'
@@ -50,7 +50,7 @@ export function DetallePedido({ order, alCerrar }: { order: Order | null; alCerr
     <div className="capa-cuerpo detalle">
       <div className="detalle-estados">
         <div className="campo"><span>Estado</span><SelectEstado nombre="Estado del pedido" valor={o.status} opciones={ORDER_STATUSES} alCambiar={(estado) => p.cambiarEstado('order', o, estado, o.paymentStatus)} /></div>
-        <div className="campo"><span>Pago</span><SelectEstado nombre="Pago del pedido" valor={o.paymentStatus} opciones={PAYMENT_STATUSES} alCambiar={(pago) => p.cambiarEstado('order', o, o.status, pago)} /></div>
+        <div className="campo"><span>Pago</span><SelectEstado nombre="Pago del pedido" valor={o.paymentStatus} opciones={PAYMENT_STATUSES} texto={nombrePago} alCambiar={(pago) => p.cambiarEstado('order', o, o.status, pago)} /></div>
         {PASO_PEDIDO[o.status] && <button type="button" className="btn btn-1 btn-ancho" onClick={() => p.cambiarEstado('order', o, PASO_PEDIDO[o.status].estado, o.paymentStatus)}><Check size={18} aria-hidden="true" />{PASO_PEDIDO[o.status].texto}</button>}
       </div>
       <dl className="renglones">{o.items.map((line, index) => <Renglon key={index} izq={<>{line.quantity} × {line.name}{p.can('retoque') && (line.guaranteeDays ?? 0) > 0 && <small><Sparkles size={14} aria-hidden="true" />{daysText(line.guaranteeDays ?? 0)} para cambio</small>}</>} der={dinero(line.price * line.quantity)} />)}<div className="renglones-total"><dt>Total</dt><dd className="cifra">{dinero(o.total)}</dd></div></dl>
@@ -71,7 +71,7 @@ export function DetalleCita({ item, alCerrar }: { item: Appointment | null; alCe
       <div className="detalle-cita"><strong>{c.serviceName}</strong><span>{diaLargo(c.date)}, {niceTime(c.time)}</span>{p.can('retoque') && c.guaranteeDays > 0 && c.status !== 'Cancelada' && <span className="fila-nota"><Sparkles size={15} aria-hidden="true" />Retoque gratis hasta el {perkUntil(c.date, c.guaranteeDays)}</span>}<b className="cifra">{dinero(c.price)}</b></div>
       <div className="detalle-estados">
         <div className="campo"><span>Estado</span><SelectEstado nombre="Estado de la cita" valor={c.status} opciones={APPOINTMENT_STATUSES} alCambiar={(estado) => p.cambiarEstado('appointment', c, estado, c.paymentStatus)} /></div>
-        <div className="campo"><span>Pago</span><SelectEstado nombre="Pago de la cita" valor={c.paymentStatus} opciones={PAYMENT_STATUSES} alCambiar={(pago) => p.cambiarEstado('appointment', c, c.status, pago)} /></div>
+        <div className="campo"><span>Pago</span><SelectEstado nombre="Pago de la cita" valor={c.paymentStatus} opciones={PAYMENT_STATUSES} texto={nombrePago} alCambiar={(pago) => p.cambiarEstado('appointment', c, c.status, pago)} /></div>
         {paso && <button type="button" className="btn btn-1 btn-ancho" onClick={() => p.cambiarEstado('appointment', c, paso.estado, c.paymentStatus)}><Check size={18} aria-hidden="true" />{paso.texto === 'Confirmar' ? 'Confirmar la cita' : paso.texto}</button>}
       </div>
       {c.notes && <p className="aviso-suave"><b>Nota:</b> {c.notes}</p>}
@@ -126,8 +126,8 @@ export function DetalleCompras({ product, alCerrar }: { product: Product | null;
   return <Capa abierta={!!product} alCerrar={alCerrar} lado="derecha" nombre="Compras de este producto">{x && <>
     <CapaCabeza titulo={x.name} detalle="Compras registradas" alCerrar={alCerrar} />
     <div className="capa-cuerpo detalle">
-      <p className="aviso-suave">{proximo ? <>La próxima venta sale a un costo de <b>{dinero(proximo.unitCost)}</b>, de la compra del {shortDate(proximo.createdAt)}. </> : ''}Cada venta sale primero de la compra más vieja que todavía tenga unidades.</p>
-      <ul className="filas">{lotes.map((lot) => <FilaLote key={lot.id} lot={lot} />)}</ul>
+      <p className="aviso-suave">{proximo && !x.options?.length ? <>La próxima venta sale a un costo de <b>{dinero(proximo.unitCost)}</b>, de la compra del {shortDate(proximo.createdAt)}. </> : ''}{x.options?.length ? 'Cada opción lleva sus propias compras. ' : ''}Cada venta sale primero de la compra más vieja que todavía tenga unidades.</p>
+      <ul className="filas">{lotes.map((lot) => <FilaLote key={lot.id} lot={lot} conProducto={!!x.options?.length} />)}</ul>
     </div>
     <div className="capa-pie"><button type="button" className="btn btn-1 btn-ancho" onClick={() => p.reponer(x)}><ShoppingBag size={19} aria-hidden="true" />Reponer este producto</button></div></>}
   </Capa>

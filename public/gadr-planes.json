@@ -13,7 +13,7 @@
       "resumen": "Muestra tus productos y servicios con fotos y precios. Tus clientas te escriben por WhatsApp para pedir o agendar.",
       "incluye": [
         "Catálogo de productos y servicios con fotos y precios",
-        "Varias fotos por artículo",
+        "Varias fotos por servicio",
         "Categorías y buscador",
         "Botón «Pedir por WhatsApp» en cada producto",
         "Botón «Agendar por WhatsApp» en cada servicio",
@@ -25,6 +25,7 @@
         "Citas en línea: tus clientas eligen día y hora",
         "Pedidos y citas en tu panel, con su estado",
         "Control de existencias de cada producto",
+        "Varias opciones en un mismo producto (tamaños, o juntos y por separado), cada una con su foto y su precio",
         "Facturas en PDF y abonos",
         "Lista de clientas con su historial",
         "Métodos de pago visibles en la tienda",
@@ -51,7 +52,7 @@
       "resumen": "Tu tienda recibe pedidos y citas sola, y tú los manejas desde tu panel.",
       "incluye": [
         "Catálogo de productos y servicios con fotos y precios",
-        "Varias fotos por artículo",
+        "Varias fotos por servicio",
         "Categorías y buscador",
         "Botón «Pedir por WhatsApp» en cada producto",
         "Botón «Agendar por WhatsApp» en cada servicio",
@@ -61,6 +62,7 @@
         "Citas en línea: tus clientas eligen día y hora",
         "Pedidos y citas en tu panel, con su estado",
         "Control de existencias de cada producto",
+        "Varias opciones en un mismo producto (tamaños, o juntos y por separado), cada una con su foto y su precio",
         "Facturas en PDF y abonos",
         "Lista de clientas con su historial",
         "Métodos de pago visibles en la tienda"
@@ -89,7 +91,7 @@
       "resumen": "Además de vender, tus clientas siguen y cambian sus citas desde la web, sabes cuánto ganas y tu teléfono te avisa de cada pedido.",
       "incluye": [
         "Catálogo de productos y servicios con fotos y precios",
-        "Varias fotos por artículo",
+        "Varias fotos por servicio",
         "Categorías y buscador",
         "Botón «Pedir por WhatsApp» en cada producto",
         "Botón «Agendar por WhatsApp» en cada servicio",
@@ -99,6 +101,7 @@
         "Citas en línea: tus clientas eligen día y hora",
         "Pedidos y citas en tu panel, con su estado",
         "Control de existencias de cada producto",
+        "Varias opciones en un mismo producto (tamaños, o juntos y por separado), cada una con su foto y su precio",
         "Facturas en PDF y abonos",
         "Lista de clientas con su historial",
         "Métodos de pago visibles en la tienda",

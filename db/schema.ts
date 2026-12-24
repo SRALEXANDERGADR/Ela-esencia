@@ -1,3 +1,4 @@
+import type { Opcion } from '../src/lib/opciones'
 import { pgTable, serial, text, integer, boolean, timestamp, jsonb, varchar } from 'drizzle-orm/pg-core'
 
 // ───────────────────────────────────────────────────────────────────────
@@ -24,6 +25,9 @@ export const products = pgTable('products', {
   image: text('image').notNull().default(''), // foto principal
   // Fotos extra (galería que se desliza en la tienda). La columna la crea `ensureSchema()`.
   images: jsonb('images').notNull().default([]).$type<string[]>(),
+  // Opciones con su propio precio, unidades y foto (ver src/lib/opciones.ts).
+  // Con opciones, `price` es el de la primera y `stock` la suma. La crea `ensureSchema()`.
+  options: jsonb('options').notNull().default([]).$type<Opcion[]>(),
   // Días de retoque gratis (servicio) o de cambio (producto) después de la
   // cita o de recibirlo. 0 = no tiene. Se copia al pedido o a la cita.
   guaranteeDays: integer('guarantee_days').notNull().default(0),
@@ -65,7 +69,8 @@ export const orders = pgTable('orders', {
   // vendió). `reinvCost`/`reinvQty`: cuánto costaron EN TOTAL y cuántas
   // unidades salieron de lotes pagados con el dinero para reinvertir.
   // `guaranteeDays` = días de cambio que tenía el producto al venderlo.
-  items: jsonb('items').notNull().$type<Array<{ id: number; name: string; price: number; quantity: number; cost?: number; reinvCost?: number; reinvQty?: number; guaranteeDays?: number }>>(),
+  // `optionId` = cuál opción del producto se vendió (si tiene opciones).
+  items: jsonb('items').notNull().$type<Array<{ id: number; optionId?: number; name: string; price: number; quantity: number; cost?: number; reinvCost?: number; reinvQty?: number; guaranteeDays?: number }>>(),
   total: integer('total').notNull(),
   status: text('status').notNull().default('Pendiente'), // Pendiente, Preparando, Enviado, Entregado, Cancelado
   paymentStatus: text('payment_status').notNull().default('Pendiente'), // Pendiente, Pagado, Reembolsado
@@ -186,6 +191,7 @@ export const pushSubscriptions = pgTable('push_subscriptions', {
 export const purchases = pgTable('purchases', {
   id: serial('id').primaryKey(),
   productId: integer('product_id').notNull(),
+  optionId: integer('option_id').notNull().default(0), // cuál opción se compró; 0 = el producto no tiene opciones
   productName: text('product_name').notNull(), // copia del nombre, por si el producto se borra
   // Con qué dinero se pagó: 'capital' (del negocio) o 'reinversion' (el
   // dinero para reinvertir, que es de la dueña).

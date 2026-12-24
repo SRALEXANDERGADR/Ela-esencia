@@ -5,17 +5,17 @@ import { Link } from '@tanstack/react-router'
 import { Clock, Instagram, MapPin, Music2, Wallet } from 'lucide-react'
 import { Foto, Marca, WhatsApp } from '../ui'
 import { Rama } from './Portada'
-import { telefonoBonito, usuario } from './util'
+import { sinPartir, telefonoBonito, usuario } from './util'
 
 export function PorQue({ textos, marca, foto }: { textos: Record<string, string>; marca: string; foto?: string }) {
   return <section className="porque" id="beneficios">
-    <div className="porque-foto"><span className="arco-foto"><Foto src={foto} alt="" sizes="(min-width: 900px) 380px, 70vw" /></span></div>
+    <div className="porque-foto"><Foto src={foto} alt="" sizes="(min-width: 900px) 420px, 100vw" /></div>
     <div className="porque-texto">
       <h2>{textos.benefitsTitle}</h2>
       <dl>{[1, 2, 3].filter((n) => textos[`benefit${n}Title`]).map((n) => <div key={n}><dt>{textos[`benefit${n}Title`]}</dt><dd>{textos[`benefit${n}Text`]}</dd></div>)}</dl>
       <div className="historia" id="historia">
         <h3>{textos.storyTitle}</h3>
-        <p>{textos.storyText}</p>
+        {String(textos.storyText || '').split(/\n\s*\n/).map((parrafo) => <p key={parrafo}>{parrafo}</p>)}
       </div>
     </div>
     <span className="solo-lector">{marca}</span>
@@ -47,7 +47,7 @@ export function Contacto({ textos, whatsapp, enlaceWa, marca, pagos }: { textos:
         <p className="cifra">{telefonoBonito(textos.whatsapp)}</p></>}
     </div>
     <ul>
-      {textos.schedule && <li><Clock size={20} aria-hidden="true" /><div><h3>Horario</h3><p>{textos.schedule}</p></div></li>}
+      {textos.schedule && <li><Clock size={20} aria-hidden="true" /><div><h3>Horario</h3><p>{sinPartir(textos.schedule)}</p></div></li>}
       {textos.location && <li><MapPin size={20} aria-hidden="true" /><div><h3>Ubicación</h3><p>{textos.location}</p><a className="enlace-claro" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(textos.location)}`} target="_blank" rel="noreferrer">Ver en el mapa</a></div></li>}
       {pagos.length > 0 && <li><Wallet size={20} aria-hidden="true" /><div><h3>Métodos de pago</h3><p>{pagos.join(', ')}</p></div></li>}
       {(instagram || tiktok) && <li><Instagram size={20} aria-hidden="true" /><div><h3>Síguenos</h3>

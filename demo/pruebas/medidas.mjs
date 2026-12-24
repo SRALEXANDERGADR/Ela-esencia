@@ -52,11 +52,19 @@ for (const ancho of anchos) {
   // Las ventanas también: la ficha, la reserva, la bolsa y los formularios del panel.
   const cerrar = async () => { await p.keyboard.press('Escape'); await p.waitForTimeout(400); const b = p.getByRole('button', { name: 'Cerrar sin guardar' }); if (await b.count()) { await b.click(); await p.waitForTimeout(400) } }
   await p.goto(`${BASE}/`, { waitUntil: 'networkidle' })
-  await p.locator('.producto h3 button').first().click(); await mirar(p, `${ancho} ficha`, conAxe); await cerrar()
+  await p.locator('.producto h3 button').first().click(); await mirar(p, `${ancho} ficha`, conAxe)
+  // Al bajar hasta el final, la foto fija no se monta sobre «También te puede gustar».
+  const encima = await p.evaluate(async () => {
+    const mueve = document.querySelector('.ficha-mueve'); const parecidos = mueve.querySelector('.parecidos'); let peor = 0
+    if (parecidos) for (let y = 0; y <= mueve.scrollHeight; y += 80) { mueve.scrollTop = y; await new Promise(requestAnimationFrame); for (const e of mueve.querySelectorAll('.ficha-foto, .miniaturas')) peor = Math.max(peor, e.getBoundingClientRect().bottom - parecidos.getBoundingClientRect().top) }
+    return Math.round(peor)
+  })
+  if (encima > 0) { total++; vistos.set(`encima ${ancho}`, { f: `la foto se monta ${encima} px sobre los parecidos`, donde: [`${ancho} ficha`] }) }
+  await cerrar()
   await p.locator('.servicio .btn').first().click(); await mirar(p, `${ancho} reserva`, conAxe); await cerrar()
   await p.locator('.producto .btn:not(.btn-wa)').first().click(); await p.locator('.aviso button').first().click(); await mirar(p, `${ancho} bolsa`, conAxe)
   await p.getByRole('button', { name: 'Continuar con mis datos' }).click(); await mirar(p, `${ancho} datos del pedido`, conAxe); await cerrar()
-  for (const [tab, abrir] of [['citas', 'Nueva cita'], ['clientes', 'Nueva clienta'], ['pedidos', 'Registrar venta'], ['catalogo', 'Nuevo servicio'], ['finanzas', 'Compra'], ['finanzas', 'Gasto']]) {
+  for (const [tab, abrir] of [['citas', 'Nueva cita'], ['clientes', 'Nueva clienta'], ['pedidos', 'Registrar venta'], ['catalogo', 'Nuevo servicio'], ['finanzas', 'Registrar compra'], ['finanzas', 'Registrar gasto']]) {
     await entrar(p, tab); await p.locator('.cabecera').getByRole('button', { name: abrir }).first().click(); await mirar(p, `${ancho} formulario ${abrir}`, conAxe); await cerrar()
   }
   await entrar(p, 'pedidos'); await p.locator('.fila-abrir').first().click(); await mirar(p, `${ancho} detalle de pedido`, conAxe); await cerrar()

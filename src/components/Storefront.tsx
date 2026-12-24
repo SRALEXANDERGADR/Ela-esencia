@@ -6,21 +6,23 @@ import { Link, useRouter } from '@tanstack/react-router'
 import { CalendarHeart, Menu, MessageCircle, Search, ShoppingBag, X } from 'lucide-react'
 import { cancelMyAppointment, cancelMyOrder, createAppointment, createOrder, getMyHistory, moveMyAppointment, type CartLine } from '@/lib/store'
 import { puede, type Plan } from '@/lib/plan'
+import { claveDe, conOpcion } from '@/lib/opciones'
 import { BRAND } from '@/lib/brand'
-import { trasCerrarCapas } from './atras'
+import { capasAbiertas, trasCerrarCapas } from './atras'
 import { ShareButton } from './ShareButton'
 import { AvisoProvider, Capa, Foto, IconoProducto, IconoServicio, Marca, RESPALDO, WhatsApp, useAviso } from './ui'
 import { Bolsa, type PasoBolsa, type PedidoListo } from './tienda/Bolsa'
 import { Ficha } from './tienda/Ficha'
 import { Historial } from './tienda/Historial'
+import { Herramientas, Puestos, SinResultados } from './tienda/Filtros'
+import { useMovimiento, volarALaBolsa } from './tienda/movimiento'
 import { Contacto, Pie, PorQue, Preguntas } from './tienda/Pie'
 import { Portada } from './tienda/Portada'
 import { Reserva, type CitaLista } from './tienda/Reserva'
 import { Precio, TarjetaProducto, TarjetaServicio, type Permisos } from './tienda/Tarjetas'
-import { BOLSA_CLAVE, dinero, enRebaja, fechaLarga, guardarClienta, guardarLlave, leerClienta, leerLlaves, numeroWa, sinTildes, textoPrecio, type Articulo, type DatosClienta, type Historial as DatosHistorial, type Llaves, type MiCita, type MiPedido } from './tienda/util'
+import { BOLSA_CLAVE, SIN_FILTROS, dinero, escribirFiltros, fechaLarga, filtrar, horaBonita, leerFiltros, tramosDePrecio, guardarClienta, guardarLlave, leerClienta, leerLlaves, numeroWa, precioTexto, sinTildes, textoDe, textoPrecio, type Articulo, type DatosClienta, type Filtros, type Historial as DatosHistorial, type Llaves, type MiCita, type MiPedido } from './tienda/util'
 
 type Props = { data: { products: Articulo[]; content: Record<string, string>; plan?: Plan }; initialDetailId?: number }
-type Orden = 'destacados' | 'menor' | 'mayor' | 'nombre'
 const POR_PAGINA = 12
 
 export function Storefront(props: Props) {
@@ -41,6 +43,21 @@ function useSeccion(ids: string[]) {
     return () => ojo.disconnect()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return actual
+}
+
+// ─── La bolsa ───
+// Cada opción de un producto va en su propia línea, con su precio y sus unidades.
+type Vendible = { productId: number; optionId?: number }
+const claveLinea = (linea: Vendible) => claveDe(linea.productId, linea.optionId)
+const claveArticulo = (a: Articulo) => claveDe(a.id, a.optionId)
+const lineaDe = (a: Articulo, quantity: number): CartLine => ({ productId: a.id, ...(a.optionId ? { optionId: a.optionId, optionName: a.optionName } : {}), name: a.name, price: a.price, quantity, image: a.image })
+/** El producto de esa línea, o su opción, tal como está hoy en la tienda. */
+function comoEnBolsa(lista: Articulo[], linea: Vendible): Articulo | null {
+  const producto = lista.find((item) => item.id === linea.productId && item.kind === 'producto')
+  if (!producto) return null
+  if (!producto.options?.length) return linea.optionId ? null : producto
+  const opcion = producto.options.find((una) => una.id === linea.optionId)
+  return opcion ? conOpcion(producto, opcion) : null
 }
 
 function Tienda({ data, initialDetailId }: Props) {
@@ -76,11 +93,8 @@ function Tienda({ data, initialDetailId }: Props) {
   const bolsaCargada = useRef(false)
 
   // Catálogo
-  const [busca, setBusca] = useState('')
-  const [categoria, setCategoria] = useState('Todos')
-  const [orden, setOrden] = useState<Orden>('destacados')
-  const [soloHay, setSoloHay] = useState(false)
-  const [soloRebaja, setSoloRebaja] = useState(false)
+  const [filtros, setFiltros] = useState<Filtros>(SIN_FILTROS)
+  const [hojaFiltros, setHojaFiltros] = useState(false)
   const [cuantos, setCuantos] = useState(POR_PAGINA)
 
   // Mis citas y pedidos
@@ -123,9 +137,9 @@ function Tienda({ data, initialDetailId }: Props) {
     try {
       const guardada = JSON.parse(localStorage.getItem(BOLSA_CLAVE) || '[]') as CartLine[]
       const validas = guardada.flatMap((linea) => {
-        const producto = products.find((item) => item.id === linea.productId && item.kind === 'producto')
-        if (!producto || producto.stock <= 0) return []
-        return [{ ...linea, name: producto.name, price: producto.price, image: producto.image, quantity: Math.min(Math.max(1, Math.floor(linea.quantity)), producto.stock) }]
+        // Lo que ya no existe, o ahora tiene opciones y no se sabe cuál era, se quita.
+        const articulo = comoEnBolsa(products, linea)
+        return articulo && articulo.stock > 0 ? [lineaDe(articulo, Math.min(Math.max(1, Math.floor(linea.quantity)), articulo.stock))] : []
       })
       if (validas.length) setBolsa(validas)
     } catch { /* sin almacenamiento: la bolsa empieza vacía */ }
@@ -154,8 +168,8 @@ function Tienda({ data, initialDetailId }: Props) {
   const textoAgendar = (a: Articulo) => `Hola, quiero agendar este servicio de la web: ${a.name}${a.price > 0 ? ` (${dinero(a.price)})` : ''}.`
 
   const piezas = bolsa.reduce((suma, linea) => suma + linea.quantity, 0)
-  const existencia = (id: number) => articulos.find((item) => item.id === id)?.stock ?? 0
-  const enBolsa = (id: number) => bolsa.find((linea) => linea.productId === id)?.quantity ?? 0
+  const existencia = (linea: Vendible) => comoEnBolsa(articulos, linea)?.stock ?? 0
+  const enBolsa = useCallback((a: Articulo) => bolsa.find((linea) => claveLinea(linea) === claveArticulo(a))?.quantity ?? 0, [bolsa])
 
   // ─── Bolsa ───
   // Al agregar NO se abre la bolsa: sale un aviso con «Ver bolsa» y la clienta
@@ -163,21 +177,26 @@ function Tienda({ data, initialDetailId }: Props) {
   function agregar(producto: Articulo, cantidad = 1) {
     // Sin precio no se puede pedir por la web: se pregunta por WhatsApp.
     if (producto.price <= 0) { abrirWa(textoPedir(producto)); return }
-    const tiene = enBolsa(producto.id)
+    // Con opciones, primero se escoge cuál.
+    if (producto.options?.length) { setFicha(producto); return }
+    const tiene = enBolsa(producto)
     const verBolsa = { accion: 'Ver bolsa', alTocar: () => { setFicha(null); abrirBolsa() } }
     if (tiene >= producto.stock) { avisar({ titulo: `Ya tienes en la bolsa todas las que hay (${producto.stock})`, texto: producto.name, imagen: producto.image, ...verBolsa }); return }
     const ahora = Math.min(tiene + cantidad, producto.stock)
-    setBolsa((actual) => actual.some((linea) => linea.productId === producto.id)
-      ? actual.map((linea) => linea.productId === producto.id ? { ...linea, quantity: ahora } : linea)
-      : [...actual, { productId: producto.id, name: producto.name, price: producto.price, quantity: ahora, image: producto.image }])
+    const clave = claveArticulo(producto)
+    volarALaBolsa()
+    setBolsa((actual) => actual.some((linea) => claveLinea(linea) === clave)
+      ? actual.map((linea) => claveLinea(linea) === clave ? { ...linea, quantity: ahora } : linea)
+      : [...actual, lineaDe(producto, ahora)])
     avisar({ titulo: ahora > 1 ? `Agregado a tu bolsa, ya son ${ahora}` : 'Agregado a tu bolsa', texto: producto.name, imagen: producto.image, ...verBolsa })
   }
   // La cantidad nunca baja de 1 ni pasa de lo que hay: para quitar está la ✕.
-  const cambiarCantidad = (id: number, cantidad: number) => setBolsa((actual) => actual.map((linea) => linea.productId === id ? { ...linea, quantity: Math.max(1, Math.min(Math.floor(cantidad) || 1, Math.max(1, existencia(id)))) } : linea))
+  const cambiarCantidad = (cual: CartLine, cantidad: number) => setBolsa((actual) => actual.map((linea) => claveLinea(linea) === claveLinea(cual) ? { ...linea, quantity: Math.max(1, Math.min(Math.floor(cantidad) || 1, Math.max(1, existencia(cual)))) } : linea))
   function quitarLinea(linea: CartLine) {
-    const lugar = bolsa.findIndex((item) => item.productId === linea.productId)
-    setBolsa((actual) => actual.filter((item) => item.productId !== linea.productId))
-    avisar({ titulo: 'Quitado de tu bolsa', texto: linea.name, imagen: linea.image, accion: 'Deshacer', dura: 5000, alTocar: () => setBolsa((actual) => actual.some((item) => item.productId === linea.productId) ? actual : [...actual.slice(0, lugar), linea, ...actual.slice(lugar)]) })
+    const esta = (item: CartLine) => claveLinea(item) === claveLinea(linea)
+    const lugar = bolsa.findIndex(esta)
+    setBolsa((actual) => actual.filter((item) => !esta(item)))
+    avisar({ titulo: 'Quitado de tu bolsa', texto: linea.name, imagen: linea.image, accion: 'Deshacer', dura: 5000, alTocar: () => setBolsa((actual) => actual.some(esta) ? actual : [...actual.slice(0, lugar), linea, ...actual.slice(lugar)]) })
   }
   function abrirBolsa() { quitar(); setPedidoListo(null); setErrorPedido(''); setPaso('bolsa') }
   const cerrarBolsa = () => { setPaso(null); setErrorPedido('') }
@@ -219,7 +238,7 @@ function Tienda({ data, initialDetailId }: Props) {
     try {
       const name = dato('name'); const date = dato('date'); const time = dato('time')
       const result = await createAppointment({ data: { name, phone: dato('phone'), email: dato('email'), serviceId: reserva.id, date, time, notes: dato('notes') } })
-      setCitaLista({ ...result, date, time, summary: `Hola, soy ${name}. Acabo de agendar la cita ${result.appointmentNumber} en la web: ${reserva.name}, el ${fechaLarga(date)} a las ${time}.` })
+      setCitaLista({ ...result, date, time, summary: `Hola, soy ${name}. Acabo de agendar la cita ${result.appointmentNumber} en la web: ${reserva.name}, el ${fechaLarga(date)} a las ${horaBonita(time)}` })
       if (conHistorial && result.token) {
         guardarLlave('appointments', { number: result.appointmentNumber, token: result.token })
         setClienta(guardarClienta({ name, phone: dato('phone'), email: dato('email') }))
@@ -273,14 +292,14 @@ function Tienda({ data, initialDetailId }: Props) {
         setBolsa((actual) => {
           const nueva = [...actual]
           for (const item of result.items) {
-            const producto = articulos.find((entry) => entry.id === item.productId)
+            const producto = comoEnBolsa(articulos, item)
             if (!producto) continue
-            const en = nueva.findIndex((linea) => linea.productId === producto.id)
+            const en = nueva.findIndex((linea) => claveLinea(linea) === claveArticulo(producto))
             const cabe = producto.stock + item.quantity - (en >= 0 ? nueva[en].quantity : 0)
             const quantity = Math.min(item.quantity, cabe)
             if (quantity <= 0) continue
             if (en >= 0) nueva[en] = { ...nueva[en], quantity: nueva[en].quantity + quantity }
-            else nueva.push({ productId: producto.id, name: producto.name, price: producto.price, quantity, image: producto.image })
+            else nueva.push(lineaDe(producto, quantity))
           }
           return nueva
         })
@@ -295,7 +314,7 @@ function Tienda({ data, initialDetailId }: Props) {
    * del teléfono o, si no hay, copia el enlace). */
   async function enviarAmiga(a: Articulo) {
     const url = `${window.location.origin}/catalogo/${a.id}`
-    const text = `Mira esto de ${marca}: ${a.name} · ${a.price > 0 ? dinero(a.price) : 'precio a consultar'}`
+    const text = `Mira esto de ${marca}: ${a.name} · ${a.price > 0 ? precioTexto(a).replace('Desde', 'desde') : 'precio a consultar'}`
     const nav = navigator as Navigator & { share?: (datos: ShareData) => Promise<void> }
     if (nav.share) {
       try { await nav.share({ title: a.name, text, url }); return } catch (fallo) { if ((fallo as Error)?.name === 'AbortError') return }
@@ -316,28 +335,28 @@ function Tienda({ data, initialDetailId }: Props) {
   const alPreguntar = useCallback((a: Articulo) => acciones.current.preguntar(a), [])
 
   // ─── Catálogo ───
-  const categorias = useMemo(() => ['Todos', ...new Set(articulos.map((a) => a.category).filter(Boolean))], [articulos])
-  const hayRebajas = useMemo(() => articulos.some(enRebaja), [articulos])
-  const hayAgotados = conExistencia && articulos.some((a) => a.stock === 0)
-  const visibles = useMemo(() => {
-    const palabras = sinTildes(busca).split(/\s+/).filter(Boolean)
-    const lista = articulos.filter((a) => {
-      if (categoria !== 'Todos' && a.category !== categoria) return false
-      if (soloHay && a.stock === 0) return false
-      if (soloRebaja && !enRebaja(a)) return false
-      const texto = sinTildes(`${a.name} ${a.category} ${a.description}`)
-      return palabras.every((p) => texto.includes(p))
-    })
-    const precio = (a: Articulo) => (a.price > 0 ? a.price : orden === 'menor' ? Infinity : -1)
-    if (orden === 'menor') lista.sort((a, b) => precio(a) - precio(b))
-    else if (orden === 'mayor') lista.sort((a, b) => precio(b) - precio(a))
-    else if (orden === 'nombre') lista.sort((a, b) => a.name.localeCompare(b.name, 'es'))
-    else lista.sort((a, b) => Number(conExistencia && a.stock === 0) - Number(conExistencia && b.stock === 0) || Number(b.featured) - Number(a.featured))
-    return lista
-  }, [articulos, categoria, busca, orden, soloHay, soloRebaja, conExistencia])
-  useEffect(() => setCuantos(POR_PAGINA), [categoria, busca, orden, soloHay, soloRebaja])
-  const filtrando = Boolean(busca) || categoria !== 'Todos' || soloHay || soloRebaja
-  const limpiar = () => { setBusca(''); setCategoria('Todos'); setSoloHay(false); setSoloRebaja(false) }
+  // Lo que se busca y filtra también va en la dirección: se puede recargar o
+  // mandar a alguien. Con la hoja de filtros abierta se espera a que se cierre.
+  const tramos = useMemo(() => tramosDePrecio(articulos), [articulos])
+  const visibles = useMemo(() => filtrar(articulos, filtros, conExistencia), [articulos, filtros, conExistencia])
+  const cambiarFiltros = useCallback((nuevo: Partial<Filtros>) => { setFiltros((actual) => ({ ...actual, ...nuevo })); setCuantos(POR_PAGINA) }, [])
+  const filtrosLeidos = useRef(false)
+  useEffect(() => {
+    const guardados = leerFiltros(window.location.search, articulos)
+    if (escribirFiltros(guardados, '')) {
+      setFiltros(guardados)
+      if (!window.location.hash && window.scrollY === 0) setTimeout(() => document.getElementById('catalogo')?.scrollIntoView({ behavior: 'instant' }), 60)
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!filtrosLeidos.current) { filtrosLeidos.current = true; return }
+    if (hojaFiltros || window.location.pathname !== '/') return
+    const t = setTimeout(() => trasCerrarCapas(() => {
+      if (capasAbiertas.length) return
+      History.prototype.replaceState.call(window.history, window.history.state, '', `/${escribirFiltros(filtros, window.location.search)}${window.location.hash}`)
+    }), 250)
+    return () => clearTimeout(t)
+  }, [filtros, hojaFiltros])
 
   const seccion = useSeccion(['servicios', 'catalogo', 'beneficios', 'contacto'])
   /** Va a una sección desde una capa abierta: primero se cierra la capa. */
@@ -347,9 +366,12 @@ function Tienda({ data, initialDetailId }: Props) {
     trasCerrarCapas(() => document.getElementById(id)?.scrollIntoView())
   }
   const enlaces: Array<[string, string]> = [['servicios', textos.navServices], ['catalogo', textos.navCatalog], ['beneficios', textos.navBenefits], ['contacto', textos.navContact]]
-  const fotoPorQue = (servicios[1] ?? servicios[0] ?? articulos[0])?.image
+  const fotoPorQue = (servicios[servicios.length - 1] ?? articulos[0])?.image
 
-  return <div className="tienda">
+  const raiz = useRef<HTMLDivElement>(null)
+  useMovimiento(raiz)
+
+  return <div className="tienda" ref={raiz}>
     <a className="saltar" href="#servicios">Saltar al contenido</a>
     <header className="cabeza">
       <div className="cabeza-in">
@@ -366,7 +388,7 @@ function Tienda({ data, initialDetailId }: Props) {
     </header>
 
     <main>
-      <Portada textos={textos} marca={marca} servicio={servicios[0]} producto={articulos[0]} />
+      <Portada textos={textos} marca={marca} servicios={servicios} productos={articulos} enlace={enlaceWa(`Hola ${marca}, quiero información.`)} alVer={setFicha} />
 
       <section className="servicios" id="servicios">
         <div className="ancho">
@@ -380,19 +402,11 @@ function Tienda({ data, initialDetailId }: Props) {
       <section className="productos" id="catalogo">
         <div className="ancho">
           <div className="titulo"><h2>{textos.catalogTitle}</h2><p>{textos.catalogDescription}</p></div>
-          <div className="herramientas">
-            <label className="buscar"><Search size={19} aria-hidden="true" /><span className="solo-lector">Buscar producto</span><input type="search" value={busca} onChange={(event) => setBusca(event.target.value)} placeholder="Buscar" autoComplete="off" enterKeyHint="search" />{busca && <button type="button" onClick={() => setBusca('')} aria-label="Borrar la búsqueda"><X size={18} aria-hidden="true" /></button>}</label>
-            <label className="ordenar"><span>Ordenar por</span><select className="entrada" value={orden} onChange={(event) => setOrden(event.target.value as Orden)}><option value="destacados">Destacados</option><option value="menor">Menor precio</option><option value="mayor">Mayor precio</option><option value="nombre">Nombre</option></select></label>
-            <div className="categorias" role="group" aria-label="Categorías">
-              {categorias.map((item) => <button type="button" key={item} aria-pressed={categoria === item} onClick={() => setCategoria(item)}>{item}<span>{item === 'Todos' ? articulos.length : articulos.filter((a) => a.category === item).length}</span></button>)}
-              {hayRebajas && <button type="button" aria-pressed={soloRebaja} onClick={() => setSoloRebaja(!soloRebaja)}>Rebajados</button>}
-              {hayAgotados && <button type="button" aria-pressed={soloHay} onClick={() => setSoloHay(!soloHay)}>Disponibles</button>}
-            </div>
-          </div>
-          <p className="cuenta-resultados" role="status">{filtrando && visibles.length > 0 && <>{visibles.length} {visibles.length === 1 ? 'producto' : 'productos'} <button type="button" className="enlace" onClick={limpiar}>Quitar filtros</button></>}</p>
+          <Herramientas filtros={filtros} alCambiar={cambiarFiltros} todos={articulos} tramos={tramos} conExistencia={conExistencia} cuantos={visibles.length} hoja={hojaFiltros} alAbrirHoja={setHojaFiltros} />
+          <Puestos filtros={filtros} alCambiar={cambiarFiltros} cuantos={visibles.length} />
           {visibles.length
-            ? <div className="repisa">{visibles.slice(0, cuantos).map((producto) => <TarjetaProducto key={producto.id} producto={producto} permisos={permisos} enBolsa={enBolsa(producto.id)} hayWhatsApp={Boolean(whatsapp)} alVer={setFicha} alAgregar={alAgregar} alPreguntar={alPreguntar} alEnviar={alEnviar} />)}</div>
-            : <div className="vacio"><Search size={40} strokeWidth={1.3} aria-hidden="true" /><h3>No encontramos ese producto</h3><p>Prueba otra palabra o categoría{whatsapp ? ', o pregúntanos por WhatsApp' : ''}.</p>{filtrando && <button type="button" className="btn btn-2" onClick={limpiar}>Ver todos los productos</button>}</div>}
+            ? <div className="repisa">{visibles.slice(0, cuantos).map((producto) => <TarjetaProducto key={producto.id} producto={producto} permisos={permisos} enBolsa={enBolsa} hayWhatsApp={Boolean(whatsapp)} alVer={setFicha} alAgregar={alAgregar} alPreguntar={alPreguntar} alEnviar={alEnviar} />)}</div>
+            : <SinResultados filtros={filtros} alCambiar={cambiarFiltros} servicios={servicios} alVer={setFicha} enlace={enlaceWa(filtros.busca.trim() ? `Hola, ¿tienen «${filtros.busca.trim()}»? No lo encontré en la web.` : `Hola ${marca}, quiero información.`)} />}
           {visibles.length > cuantos && <div className="ver-mas"><p>Viendo {cuantos} de {visibles.length}</p><button type="button" className="btn btn-2" onClick={() => setCuantos(cuantos + POR_PAGINA)}>Ver más productos</button></div>}
         </div>
       </section>
@@ -407,7 +421,7 @@ function Tienda({ data, initialDetailId }: Props) {
     <nav className="barra" aria-label="Accesos rápidos">
       <a href="#servicios" aria-current={seccion === 'servicios' ? 'true' : undefined}><IconoServicio />{textos.navServices}</a>
       <a href="#catalogo" aria-current={seccion === 'catalogo' ? 'true' : undefined}><IconoProducto />{textos.navCatalog}</a>
-      {whatsapp && <a className="barra-wa" href={enlaceWa(`Hola ${marca}, quiero información.`)} target="_blank" rel="noreferrer"><span><WhatsApp size={25} /></span>WhatsApp</a>}
+      {whatsapp && <a className="barra-wa" href={enlaceWa(`Hola ${marca}, quiero información.`)} target="_blank" rel="noreferrer"><WhatsApp size={22} />WhatsApp</a>}
       {conHistorial ? <button type="button" onClick={() => abrirHistorial()}><CalendarHeart size={22} strokeWidth={1.7} aria-hidden="true" />Mis citas</button> : !conCarrito && <a href="#contacto" aria-current={seccion === 'contacto' ? 'true' : undefined}><MessageCircle size={22} strokeWidth={1.7} aria-hidden="true" />{textos.navContact}</a>}
       {conCarrito && <button type="button" onClick={abrirBolsa}><ShoppingBag size={22} strokeWidth={1.7} aria-hidden="true" />Bolsa{piezas > 0 && <b className="cuenta" key={piezas}>{piezas}</b>}</button>}
     </nav>
@@ -419,7 +433,7 @@ function Tienda({ data, initialDetailId }: Props) {
           <a href="#servicios" onClick={irA('servicios')}>{textos.navServices}</a>
           <a href="#catalogo" onClick={irA('catalogo')}>{textos.navCatalog}</a>
           <a href="#beneficios" onClick={irA('beneficios')}>{textos.navBenefits}</a>
-          <a href="#historia" onClick={irA('historia')}>Nuestra historia</a>
+          <a href="#historia" onClick={irA('historia')}>{textos.storyTitle}</a>
           <a href="#contacto" onClick={irA('contacto')}>{textos.navContact}</a>
         </nav>
         {conHistorial && <button type="button" className="menu-fila" onClick={() => abrirHistorial()}><CalendarHeart size={20} aria-hidden="true" />Mis citas y pedidos{totalGuardados > 0 && <b className="cuenta">{totalGuardados}</b>}</button>}
@@ -435,13 +449,13 @@ function Tienda({ data, initialDetailId }: Props) {
 
     <Buscador abierto={buscador} alCerrar={() => setBuscador(false)} todos={products} permisos={permisos} alVer={(a) => { setBuscador(false); setFicha(a) }} />
 
-    <Ficha articulo={ficha} todos={products} permisos={permisos} enBolsa={enBolsa} enlacePedir={(a) => enlaceWa(textoPedir(a))} enlaceAgendar={(a) => enlaceWa(textoAgendar(a))} alCerrar={() => setFicha(null)} alVer={setFicha} alAgregar={agregar} alAgendar={agendar} alEnviar={alEnviar} verBolsa={() => { setFicha(null); abrirBolsa() }} />
+    <Ficha articulo={ficha} todos={products} permisos={permisos} enBolsa={enBolsa} enlacePedir={(a) => enlaceWa(textoPedir(a))} enlaceAgendar={(a) => enlaceWa(textoAgendar(a))} textos={textos} pagos={pagos} alCerrar={() => setFicha(null)} alVer={setFicha} alAgregar={agregar} alAgendar={agendar} alEnviar={alEnviar} verBolsa={() => { setFicha(null); abrirBolsa() }} />
 
-    {conCarrito && <Bolsa paso={paso} alPaso={setPaso} alCerrar={cerrarBolsa} lineas={bolsa} existencia={existencia} alCantidad={cambiarCantidad} alQuitar={quitarLinea} alEnviar={enviarPedido} enviando={enviando} error={errorPedido} listo={pedidoListo} textos={textos} marca={marca} clienta={conHistorial ? clienta : null} pagos={pagos} enlaceWa={enlaceWa} verHistorial={conHistorial ? () => abrirHistorial('pedidos') : undefined} />}
+    {conCarrito && <Bolsa paso={paso} alPaso={setPaso} alCerrar={cerrarBolsa} lineas={bolsa} existencia={existencia} alCantidad={cambiarCantidad} alQuitar={quitarLinea} alVer={(linea) => setFicha(comoEnBolsa(articulos, linea))} alEnviar={enviarPedido} enviando={enviando} error={errorPedido} listo={pedidoListo} textos={textos} marca={marca} clienta={conHistorial ? clienta : null} pagos={pagos} enlaceWa={enlaceWa} verHistorial={conHistorial ? () => abrirHistorial('pedidos') : undefined} />}
 
     {conCitas && <Reserva servicio={reserva} alCerrar={() => setReserva(null)} alEnviar={enviarCita} enviando={agendando} error={errorCita} lista={citaLista} textos={textos} marca={marca} clienta={conHistorial ? clienta : null} retoque={conRetoque} enlaceWa={enlaceWa} verHistorial={conHistorial ? () => abrirHistorial('citas') : undefined} />}
 
-    {conHistorial && <Historial abierto={historialAbierto} alCerrar={() => setHistorialAbierto(false)} pestana={pestana} alPestana={setPestana} cuantos={guardados} datos={historial} cargando={cargandoHistorial} error={errorHistorial} ocupado={ocupado} alRecargar={() => void cargarHistorial()} enlaceWa={enlaceWa} alMover={moverCita} alCancelar={cancelarCita} alCambiar={cambiarPedido} />}
+    {conHistorial && <Historial horario={textos.schedule} abierto={historialAbierto} alCerrar={() => setHistorialAbierto(false)} pestana={pestana} alPestana={setPestana} cuantos={guardados} datos={historial} cargando={cargandoHistorial} error={errorHistorial} ocupado={ocupado} alRecargar={() => void cargarHistorial()} enlaceWa={enlaceWa} alMover={moverCita} alCancelar={cancelarCita} alCambiar={cambiarPedido} />}
   </div>
 }
 
@@ -451,12 +465,12 @@ function Buscador({ abierto, alCerrar, todos, permisos, alVer }: { abierto: bool
   const campo = useRef<HTMLInputElement>(null)
   useEffect(() => { if (!abierto) return; setTexto(''); const t = setTimeout(() => campo.current?.focus(), 60); return () => clearTimeout(t) }, [abierto])
   const palabras = sinTildes(texto).split(/\s+/).filter(Boolean)
-  const resultados = palabras.length ? todos.filter((a) => palabras.every((p) => sinTildes(`${a.name} ${a.category} ${a.description}`).includes(p))).slice(0, 12) : todos.filter((a) => a.featured).slice(0, 6)
+  const resultados = palabras.length ? todos.filter((a) => palabras.every((p) => textoDe(a).includes(p))).slice(0, 12) : todos.filter((a) => a.featured).slice(0, 6)
   return <Capa abierta={abierto} alCerrar={alCerrar} nombre="Buscar" ancho={620} llena className="buscador">
     <div className="buscador-campo"><Search size={20} aria-hidden="true" /><input ref={campo} type="search" value={texto} onChange={(event) => setTexto(event.target.value)} placeholder="¿Qué buscas?" aria-label="Buscar servicios y productos" autoComplete="off" enterKeyHint="search" /><button type="button" className="btn-icono" onClick={alCerrar} aria-label="Cerrar"><X size={22} aria-hidden="true" /></button></div>
     <div className="capa-cuerpo">
       <p className="buscador-nota" role="status">{!palabras.length ? 'Destacados' : resultados.length ? `${resultados.length} ${resultados.length === 1 ? 'resultado' : 'resultados'}` : ''}</p>
-      <ul>{resultados.map((a) => <li key={a.id}><button type="button" onClick={() => alVer(a)}><Foto className={a.kind === 'servicio' ? 'mini-arco' : 'mini-repisa'} src={a.image} alt="" sizes="60px" /><span><b>{a.name}</b><small>{a.category}{a.kind === 'producto' && permisos.existencia && a.stock === 0 ? ', agotado' : ''}</small></span>{a.price > 0 ? <Precio articulo={a} /> : <em>{textoPrecio(a.price)}</em>}</button></li>)}</ul>
+      <ul>{resultados.map((a) => <li key={a.id}><button type="button" onClick={() => alVer(a)}><Foto className={a.kind === 'servicio' ? 'mini-foto' : 'mini-foto mini-repisa'} src={a.image} alt="" sizes="60px" /><span><b>{a.name}</b><small>{a.category}{a.kind === 'producto' && permisos.existencia && a.stock === 0 ? ', agotado' : ''}</small></span>{a.price > 0 ? <Precio articulo={a} /> : <em>{textoPrecio(a.price)}</em>}</button></li>)}</ul>
       {palabras.length > 0 && !resultados.length && <div className="vacio"><Search size={36} strokeWidth={1.3} aria-hidden="true" /><h3>Nada con «{texto.trim()}»</h3><p>Prueba con otra palabra, como «cejas» o «jabón».</p></div>}
     </div>
   </Capa>

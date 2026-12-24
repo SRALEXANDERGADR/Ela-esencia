@@ -34,12 +34,14 @@ export async function iniciarBase({ reiniciar = false } = {}) {
       ALTER TABLE products ADD COLUMN IF NOT EXISTS cost integer NOT NULL DEFAULT 0;
       ALTER TABLE products ADD COLUMN IF NOT EXISTS original_price integer NOT NULL DEFAULT 0;
       ALTER TABLE products ADD COLUMN IF NOT EXISTS images jsonb NOT NULL DEFAULT '[]'::jsonb;
+      ALTER TABLE products ADD COLUMN IF NOT EXISTS options jsonb NOT NULL DEFAULT '[]'::jsonb;
       ALTER TABLE products ADD COLUMN IF NOT EXISTS guarantee_days integer NOT NULL DEFAULT 0;
       ALTER TABLE orders ADD COLUMN IF NOT EXISTS access_token text NOT NULL DEFAULT '';
       ALTER TABLE appointments ADD COLUMN IF NOT EXISTS access_token text NOT NULL DEFAULT '';
       ALTER TABLE appointments ADD COLUMN IF NOT EXISTS guarantee_days integer NOT NULL DEFAULT 0;
       CREATE TABLE IF NOT EXISTS image_trash (id serial PRIMARY KEY, path text NOT NULL, url text NOT NULL, reason text NOT NULL DEFAULT '', deleted_at timestamp NOT NULL DEFAULT now());
       CREATE TABLE IF NOT EXISTS purchases (id serial PRIMARY KEY, product_id integer NOT NULL, product_name text NOT NULL, fund text NOT NULL DEFAULT 'capital', quantity integer NOT NULL, unit_cost integer NOT NULL, total_cost integer NOT NULL, remaining_quantity integer NOT NULL, notes text NOT NULL DEFAULT '', created_at timestamp NOT NULL DEFAULT now());
+      ALTER TABLE purchases ADD COLUMN IF NOT EXISTS option_id integer NOT NULL DEFAULT 0;
       CREATE TABLE IF NOT EXISTS expenses (id serial PRIMARY KEY, type text NOT NULL DEFAULT 'negocio', description text NOT NULL, amount integer NOT NULL, created_at timestamp NOT NULL DEFAULT now());
       CREATE TABLE IF NOT EXISTS push_subscriptions (id serial PRIMARY KEY, endpoint text NOT NULL UNIQUE, p256dh text NOT NULL, auth text NOT NULL, label text NOT NULL DEFAULT '', created_at timestamp NOT NULL DEFAULT now());
     `)

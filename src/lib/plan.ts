@@ -23,6 +23,7 @@ export const FUNCIONES = {
   clientes: 'profesional', //    Lista de clientas
   existencia: 'profesional', //  Cantidad de unidades de cada producto
   metodosPago: 'profesional', // Métodos de pago visibles en la tienda
+  opciones: 'profesional', //    Opciones con distinto precio en un mismo producto
   // Completo: todo lo que tiene la web
   lotes: 'completo', //          Inventario por lotes (Reponer / compras)
   ventaFuera: 'completo', //     Venta por fuera de la web

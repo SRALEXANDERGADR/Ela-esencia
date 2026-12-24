@@ -3,8 +3,10 @@
 import { useState } from 'react'
 import { ExternalLink, ImagePlus, Save } from 'lucide-react'
 import { CLAVES_POR_FUNCION } from '@/lib/plan'
+import { useIndiceALaVista } from '../seccion'
+import { leerHorario, sinPartir } from '../tienda/util'
 import { Foto, Girando } from '../ui'
-import { telefono, usePanel } from './comun'
+import { niceTime, telefono, usePanel } from './comun'
 import { Cabecera } from './piezas'
 
 type Grupo = [titulo: string, descripcion: string, claves: string[]]
@@ -26,7 +28,18 @@ const AYUDAS: Record<string, string> = {
   whatsapp: 'Solo números, con el 1 del país. Por ejemplo: 18095551234',
   instagram: 'Con o sin @. Por ejemplo: @tu.negocio',
   tiktok: 'Con o sin @. Por ejemplo: @tu.negocio',
+  schedule: 'De aquí salen los días y las horas del calendario de citas. Por ejemplo: Lunes a sábado, de 9:00 a. m. a 6:00\u00a0p.\u00a0m.',
+  storyText: 'Deja una línea en blanco para empezar otro párrafo.',
   brandName: 'La primera palabra sale en letra cursiva en el logo; el resto, debajo.',
+}
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+/** Lo que el calendario de citas entendió del horario escrito, para poder comprobarlo. */
+function horarioEntendido(texto: string) {
+  const { dias, abre, cierra, seguro } = leerHorario(texto)
+  const hora = (minutos: number) => niceTime(`${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}`)
+  const abiertos = DIAS.filter((_, dia) => !dias || dias.includes(dia))
+  const cerrados = DIAS.filter((dia) => !abiertos.includes(dia))
+  return sinPartir(`${seguro ? 'Con este horario, las clientas agendan' : 'No se entienden las horas, así que las clientas agendan'} de ${hora(abre)} a ${hora(cierra)}, ${cerrados.length ? `menos ${cerrados.map((dia) => `los ${dia}${dia.endsWith('o') ? 's' : ''}`).join(' y ')}` : 'todos los días'}.`)
 }
 const LARGOS = ['heroDescription', 'storyText', 'catalogDescription', 'servicesDescription', 'guaranteeTerms']
 
@@ -38,11 +51,12 @@ export function Textos({ valores, sucio, alCambiar, alSubirFoto, alGuardar, guar
   const grupos = GRUPOS.map(([titulo, descripcion, claves]): Grupo => [titulo, descripcion, claves.filter(permitida)]).filter(([, , claves]) => claves.length > 0)
   const [elegido, setElegido] = useState(grupos[0][0])
   const [titulo, descripcion, claves] = grupos.find(([nombre]) => nombre === elegido) ?? grupos[0]
+  const indice = useIndiceALaVista<HTMLElement>(titulo)
   const poner = (clave: string, valor: string) => alCambiar({ ...valores, [clave]: valor })
   return <>
-    <Cabecera titulo="Textos de la web" detalle="Cambia lo que se lee en la tienda. Se ve al guardar."><a className="btn btn-2" href="/" target="_blank" rel="noreferrer"><ExternalLink size={18} aria-hidden="true" />Ver la tienda</a></Cabecera>
+    <Cabecera titulo="Textos" detalle="Cambia lo que se lee en la tienda. Se ve al guardar."><a className="btn btn-2" href="/" target="_blank" rel="noreferrer"><ExternalLink size={18} aria-hidden="true" /><span className="t-largo">Ver la tienda</span><span className="t-corto">Ver tienda</span></a></Cabecera>
     <div className="textos">
-      <nav className="textos-temas" aria-label="Temas">{grupos.map(([nombre]) => <button key={nombre} type="button" aria-current={nombre === titulo || undefined} onClick={() => setElegido(nombre)}>{nombre}</button>)}</nav>
+      <nav className="textos-temas" aria-label="Temas" ref={indice}>{grupos.map(([nombre]) => <button key={nombre} type="button" aria-current={nombre === titulo || undefined} onClick={() => setElegido(nombre)}>{nombre}</button>)}</nav>
       <section className="hoja formulario" key={titulo}>
         <div><h2>{titulo}</h2><p className="nota">{descripcion}</p></div>
         {claves.map((clave) => clave === 'heroImage'
@@ -58,7 +72,7 @@ export function Textos({ valores, sucio, alCambiar, alSubirFoto, alGuardar, guar
             {LARGOS.includes(clave)
               ? <textarea rows={clave === 'storyText' || clave === 'guaranteeTerms' ? 6 : 3} value={valores[clave] ?? ''} onChange={(event) => poner(clave, event.target.value)} />
               : <input type="text" inputMode={clave === 'whatsapp' ? 'tel' : undefined} placeholder={clave === 'notificationEmail' ? 'correo@ejemplo.com, otro@ejemplo.com' : undefined} value={valores[clave] ?? ''} onChange={(event) => poner(clave, event.target.value)} />}
-            {AYUDAS[clave] && <em>{AYUDAS[clave]}{clave === 'whatsapp' && valores.whatsapp ? `. Ahora mismo: ${telefono(valores.whatsapp)}` : ''}</em>}
+            {AYUDAS[clave] && <em>{AYUDAS[clave]}{clave === 'whatsapp' && valores.whatsapp ? `. Ahora mismo: ${telefono(valores.whatsapp)}` : ''}{clave === 'schedule' && can('citas') && valores.schedule ? <b className="entendido">{horarioEntendido(valores.schedule)}</b> : null}</em>}
           </label>)}
       </section>
     </div>

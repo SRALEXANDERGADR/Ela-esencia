@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Storefront } from '@/components/Storefront'
 import { getStorefront } from '@/lib/store'
 import { formatMoney } from '@/lib/money'
+import { precioMenor, variosPrecios } from '@/lib/opciones'
 import { BRAND } from '@/lib/brand'
 import tiendaCss from '../styles/tienda.css?url'
 
@@ -25,7 +26,7 @@ export const Route = createFileRoute('/catalogo/$id')({
     const image = new URL(product.image || '/og-cover.jpg', SITE).toString()
     const title = `${product.name} · ${brand}`
     const what = product.kind === 'servicio' ? `Agenda tu cita en ${brand}.` : `Pídelo en ${brand}.`
-    const description = `${formatMoney(product.price)} · ${(product.description || what).replace(/\s+/g, ' ').trim()}`.slice(0, 200)
+    const description = `${variosPrecios(product) ? 'Desde ' : ''}${formatMoney(precioMenor(product))} · ${(product.description || what).replace(/\s+/g, ' ').trim()}`.slice(0, 200)
     return {
       links,
       meta: [
